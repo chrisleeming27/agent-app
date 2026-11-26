@@ -1,0 +1,190 @@
+// One listing: the three steps of the loop, in order.
+// 1. Send the questionnaire  2. Review and sign off  3. Share the fact sheet
+
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useState } from "react";
+import { Linking, Platform, StyleSheet, Text, View } from "react-native";
+
+import { Screen, TopBar } from "@/components/Screen";
+import { Body, Button, Heading, TextLink } from "@/components/ui";
+import {
+  LISTING_COLUMNS,
+  type Listing,
+  STATUS_LABEL,
+  factSheetUrl,
+  questionnaireUrl,
+  shareText,
+} from "@/lib/listings";
+import { formatNz } from "@/lib/phone";
+import { supabase } from "@/lib/supabase";
+import { color, font, space } from "@/theme/tokens";
+
+const c = color.light;
+
+export default function ListingDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [listing, setListing] = useState<Listing | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  const [answered, setAnswered] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const [{ data: l }, { data: links }, { count }] = await Promise.all([
+      supabase.from("listings").select(LISTING_COLUMNS).eq("id", id).single(),
+      supabase
+        .from("vendor_links")
+        .select("token, expires_at, revoked_at")
+        .eq("listing_id", id)
+        .is("revoked_at", null)
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false })
+        .limit(1),
+      supabase.from("facts").select("id", { count: "exact", head: true }).eq("listing_id", id),
+    ]);
+    setListing(l as Listing);
+    setLink(links?.[0] ? questionnaireUrl(links[0].token) : null);
+    setAnswered(count ?? 0);
+  }, [id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  async function sendToVendor() {
+    if (!listing) return;
+    setBusy(true);
+    setNote(null);
+    let url = link;
+    if (!url) {
+      // New link: expires in 14 days. The vendor's saved answers belong to
+      // the listing, so a fresh link resumes where they left off.
+      const { data, error } = await supabase.from("vendor_links").insert({ listing_id: listing.id }).select("token").single();
+      if (error || !data) {
+        setBusy(false);
+        setNote("We couldn't create the link. Check your connection and try again.");
+        return;
+      }
+      url = questionnaireUrl(data.token);
+      setLink(url);
+      if (listing.status === "draft") {
+        await supabase.from("listings").update({ status: "sent_to_vendor" }).eq("id", listing.id);
+      }
+    }
+    const first = listing.vendor_name?.split(" ")[0];
+    const message = `${first ? `Hi ${first}, ` : ""}here's the short questionnaire about ${listing.address_line} for your fact sheet. It takes about 15 minutes and saves as you go: ${url}`;
+
+    if (listing.vendor_phone && Platform.OS !== "web") {
+      // Opens the agent's own Messages app with the text ready to send.
+      const sep = Platform.OS === "ios" ? "&" : "?";
+      await Linking.openURL(`sms:${listing.vendor_phone}${sep}body=${encodeURIComponent(message)}`);
+    } else {
+      const how = await shareText(message);
+      if (how === "copied") setNote("Message and link copied. Paste it into a text or email to the vendor.");
+    }
+    setBusy(false);
+    load();
+  }
+
+  async function shareFactSheet() {
+    if (!listing?.qr_token) return;
+    const how = await shareText(`Fact sheet for ${listing.address_line}: ${factSheetUrl(listing.qr_token)}`);
+    if (how === "copied") setNote("Fact sheet link copied.");
+  }
+
+  if (!listing) {
+    return (
+      <View style={{ flex: 1 }}>
+        <TopBar title="Listing" onBack={() => router.back()} />
+      </View>
+    );
+  }
+
+  const published = listing.status === "published";
+  const submitted = !!listing.vendor_confirmed_at;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="Listing" onBack={() => router.back()} />
+      <Screen>
+        <Heading style={{ marginBottom: space[1] }}>{listing.address_line}</Heading>
+        <Body style={{ fontSize: 14 }}>{[listing.suburb, listing.city].filter(Boolean).join(", ")}</Body>
+        <Text style={styles.status}>{STATUS_LABEL[listing.status]}</Text>
+
+        {/* Step 1 */}
+        <View style={styles.step}>
+          <Text style={styles.stepTitle}>1. Vendor questionnaire</Text>
+          <Body style={styles.stepBody}>
+            {submitted
+              ? `${listing.vendor_name ?? "The vendor"} sent their answers and confirmed them as true.`
+              : answered > 0
+                ? `${answered} answers saved so far. The vendor hasn't sent them yet.`
+                : link
+                  ? "Link sent. Nothing answered yet."
+                  : `Send ${listing.vendor_name ?? "the vendor"} a link to answer on their phone. It expires in 14 days.`}
+            {listing.vendor_phone ? ` Vendor's mobile: ${formatNz(listing.vendor_phone)}.` : ""}
+          </Body>
+          {!published && (
+            <Button
+              label={link ? "Send the link again" : "Send to vendor"}
+              variant={submitted ? "secondary" : "primary"}
+              onPress={sendToVendor}
+              busy={busy}
+            />
+          )}
+          {link && !published ? (
+            <Text selectable style={styles.link}>
+              {link}
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Step 2 */}
+        <View style={styles.step}>
+          <Text style={styles.stepTitle}>2. Review and sign off</Text>
+          <Body style={styles.stepBody}>
+            {published
+              ? "Signed off. Buyers see this version."
+              : "Check each answer, fix anything that's wrong, and sign off. Nothing is shown to buyers until you do."}
+          </Body>
+          <Button
+            label={published ? "View the answers" : "Review answers"}
+            variant={submitted && !published ? "primary" : "secondary"}
+            onPress={() => router.push({ pathname: "/listing/[id]/review", params: { id: listing.id } })}
+          />
+        </View>
+
+        {/* Step 3 */}
+        <View style={[styles.step, { borderBottomWidth: 0 }]}>
+          <Text style={styles.stepTitle}>3. Fact sheet and QR code</Text>
+          <Body style={styles.stepBody}>
+            {published
+              ? "Open it to print the PDF with its QR code for the open home, or share the link."
+              : "Ready once you've signed off."}
+          </Body>
+          {published && listing.qr_token ? (
+            <View style={{ gap: space[3] }}>
+              <Button label="Open fact sheet" onPress={() => Linking.openURL(factSheetUrl(listing.qr_token!))} />
+              <Button label="Share link" variant="secondary" onPress={shareFactSheet} />
+            </View>
+          ) : null}
+        </View>
+
+        {note ? <Body style={{ color: c.ink, fontFamily: font.sansMedium, marginTop: space[4] }}>{note}</Body> : null}
+        <View style={{ alignItems: "center", marginTop: space[6] }}>
+          <TextLink label="Back to listings" onPress={() => router.back()} />
+        </View>
+      </Screen>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  status: { fontFamily: font.sansMedium, fontSize: 13, color: c.inkMuted, marginTop: space[2] },
+  step: { paddingVertical: space[5], borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line, gap: space[3] },
+  stepTitle: { fontFamily: font.serif, fontSize: 20, lineHeight: 25, color: c.ink },
+  stepBody: { fontSize: 15, lineHeight: 22 },
+  link: { fontFamily: font.sans, fontSize: 13, color: c.link },
+});

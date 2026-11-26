@@ -20,7 +20,7 @@ PDF + QR code is produced for open homes.
 Design system and five key screens are built (review/sign-off, listings,
 vendor questionnaire, onboarding, PDF template). The Supabase backend is
 live with the core schema (agencies, agents, listings, facts + audit trail,
-vendor links, furniture marketplace) and row-level security. Agent SMS sign-in is wired up. Not yet built: the Claude draft/merge step, and the actual app screens' logic.
+vendor links, furniture marketplace) and row-level security. The pilot loop is built end to end: agent SMS sign-in, listings, sending the vendor a questionnaire link, the vendor questionnaire (web), review and sign-off with Rule 10.7 prompts and an audit trail, and the public fact sheet with QR code and print-to-PDF. See `docs/PILOT.md` for how to run and deploy it. Not yet built: LINZ lookup, the Claude draft step, uploads.
 
 ## Structure
 
