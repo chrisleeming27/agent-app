@@ -31,9 +31,13 @@ export const color = {
   },
 } as const;
 
+// Loaded in src/app/_layout.tsx via @expo-google-fonts. React Native picks a
+// weight by font family name, so each weight gets its own key.
 export const font = {
-  serif: "Fraunces_600SemiBold", // load via @expo-google-fonts/fraunces
-  sans: "PublicSans_400Regular", // load via @expo-google-fonts/public-sans
+  serif: "Fraunces_600SemiBold",
+  sans: "PublicSans_400Regular",
+  sansMedium: "PublicSans_500Medium",
+  sansSemiBold: "PublicSans_600SemiBold",
 } as const;
 
 export const space = {

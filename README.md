@@ -20,15 +20,19 @@ PDF + QR code is produced for open homes.
 Design system and five key screens are built (review/sign-off, listings,
 vendor questionnaire, onboarding, PDF template). The Supabase backend is
 live with the core schema (agencies, agents, listings, facts + audit trail,
-vendor links, furniture marketplace) and row-level security. Not yet built:
-auth wiring, the Claude draft/merge step, and the actual app screens' logic.
+vendor links, furniture marketplace) and row-level security. Agent SMS sign-in is wired up. Not yet built: the Claude draft/merge step, and the actual app screens' logic.
 
 ## Structure
 
-- `app/` — React Native (Expo) mobile app. Scaffolded from the
-  `blank-typescript` template. Supabase client in `app/lib/supabase.ts`,
-  design tokens mirrored in `app/theme/tokens.ts`. Copy `.env.example` to
-  `.env` and fill in the Supabase URL/key before running.
+- `app/` — React Native (Expo) mobile app, using Expo Router (routes in
+  `app/src/app/`). Agents sign in with their NZ mobile number and a 6-digit
+  texted code (Supabase phone auth); the session lives in the device
+  keychain (`src/lib/secureStorage.ts`). First sign-in asks for name,
+  licence number and agency, saved via the `complete_agent_profile`
+  database function. Design tokens in `src/theme/tokens.ts`. Copy
+  `.env.example` to `.env` before running. SMS needs a provider (e.g.
+  Twilio) set up under Supabase → Authentication → Sign In / Providers →
+  Phone.
 - `web/` — Next.js (App Router, TypeScript, Tailwind) vendor + visitor
   web pages. Supabase clients in `web/lib/supabase/`. Copy `.env.example`
   to `.env.local` before running.

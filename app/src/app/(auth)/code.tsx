@@ -1,0 +1,103 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Body, Button, Field, Heading, TextLink } from "@/components/ui";
+import { formatNz } from "@/lib/phone";
+import { supabase } from "@/lib/supabase";
+import { color, font, space } from "@/theme/tokens";
+
+const RESEND_AFTER_SECONDS = 30;
+
+export default function CodeScreen() {
+  const insets = useSafeAreaInsets();
+  const { phone } = useLocalSearchParams<{ phone: string }>();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(RESEND_AFTER_SECONDS);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  async function verify(token = code) {
+    if (token.length !== 6 || busy) return;
+    setBusy(true);
+    setError(null);
+    const { error: verifyError } = await supabase.auth.verifyOtp({ phone, token, type: "sms" });
+    setBusy(false);
+    if (verifyError) {
+      setError(
+        /expired/i.test(verifyError.message)
+          ? "That code has expired. Send a new one below."
+          : "That code didn't match. Check the text and try again."
+      );
+      return;
+    }
+    // Signed in. The root layout's guards move the agent on to setup or
+    // their listings automatically.
+  }
+
+  async function resend() {
+    setError(null);
+    const { error: sendError } = await supabase.auth.signInWithOtp({ phone });
+    if (sendError) {
+      setError("We couldn't send another text just now. Wait a minute, then try again.");
+      return;
+    }
+    setCode("");
+    setWait(RESEND_AFTER_SECONDS);
+  }
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + space[5], paddingBottom: insets.bottom + space[5] }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <TextLink label="Change number" onPress={() => router.back()} />
+        <View style={{ height: space[6] }} />
+        <Heading>Enter the code we texted you</Heading>
+        <Body style={{ marginBottom: space[6] }}>Sent to {phone ? formatNz(phone) : "your mobile"}.</Body>
+
+        <Field
+          label="6-digit code"
+          value={code}
+          onChangeText={(t) => {
+            const digits = t.replace(/\D/g, "").slice(0, 6);
+            setCode(digits);
+            if (error) setError(null);
+            if (digits.length === 6) verify(digits);
+          }}
+          placeholder="123456"
+          keyboardType="number-pad"
+          textContentType="oneTimeCode"
+          autoComplete="sms-otp"
+          autoFocus
+          maxLength={6}
+          error={error}
+          style={styles.codeInput}
+        />
+
+        {wait > 0 ? (
+          <Text style={styles.muted}>You can ask for a new code in {wait}s.</Text>
+        ) : (
+          <TextLink label="Send a new code" onPress={resend} />
+        )}
+
+        <View style={{ flex: 1 }} />
+        <Button label="Sign in" onPress={() => verify()} busy={busy} disabled={code.length !== 6} />
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { flexGrow: 1, paddingHorizontal: 28 },
+  codeInput: { fontSize: 24, letterSpacing: 8, fontVariant: ["tabular-nums"] },
+  muted: { fontFamily: font.sans, fontSize: 15, color: color.light.inkMuted },
+});
