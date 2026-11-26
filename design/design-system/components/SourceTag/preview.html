@@ -1,0 +1,22 @@
+<!-- @dsCard group="Identity" height=140 subtitle="Stated by vendor / Public record / Confirmed by agent" -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@500&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; padding: var(--space-5); background: var(--surface); display: flex; flex-direction: column; gap: var(--space-3); }
+  .tag { display: inline-flex; align-items: center; gap: var(--space-2); width: fit-content; padding: var(--space-2) var(--space-3); border-radius: var(--radius-full); border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+  .dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
+  .dot--vendor { background: var(--ink-muted); }
+  .dot--record { background: var(--link); }
+  .dot--agent { background: var(--accent); }
+</style>
+</head>
+<body>
+  <span class="tag caption"><span class="dot dot--vendor"></span>Stated by vendor</span>
+  <span class="tag caption"><span class="dot dot--record"></span>Public record</span>
+  <span class="tag caption"><span class="dot dot--agent"></span>Confirmed by agent</span>
+</body>
+</html>

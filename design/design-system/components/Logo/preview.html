@@ -1,0 +1,65 @@
+<!-- @dsCard height=340 -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; background: var(--surface); }
+  .wordmark { font-family: var(--font-serif); font-weight: 600; }
+  .label { font-family: var(--font-sans); }
+  .ink { fill: var(--ink); }
+  .ink-muted { fill: var(--ink-muted); }
+  .surface { fill: var(--surface); }
+  .brand { fill: var(--brand); }
+  .accent { fill: var(--accent); }
+  .line { stroke: var(--line); stroke-width: 1; }
+</style>
+</head>
+<body>
+<!--
+  The mark: a brand-green square (72x72, radius-xs system otherwise unused
+  here -- the mark itself stays rx=0) with its top-right corner cut by a
+  diagonal, revealing an accent (brass) triangle underneath. This is a
+  folded document corner, not a house pictogram -- it ties the identity to
+  "a fact sheet you turn pages on and sign off," which is what the product
+  actually is, rather than to a roofline every real-estate competitor
+  already uses.
+  Three lockups shown top to bottom: full lockup (mark + wordmark), mark
+  alone at favicon scale, wordmark alone with a brass square used as a full
+  stop -- matching the three documented uses in README.md.
+  Scales used: space-4 (gaps), space-5/space-6 (section gaps); radius
+  tokens intentionally not used on the mark itself (see README: no
+  rounding on the fold).
+-->
+<svg viewBox="0 0 640 340" width="100%" role="img" aria-label="Know My Home logo lockups">
+  <rect class="surface" x="0" y="0" width="640" height="340"/>
+
+  <!-- Full lockup -->
+  <g transform="translate(48, 40)">
+    <path class="brand" d="M0 0 H72 V54 L54 72 H0 Z"/>
+    <path class="accent" d="M72 0 V54 L54 72 L72 54 Z"/>
+    <text class="wordmark ink" x="96" y="46" font-size="34" letter-spacing="-0.01em">Know My Home</text>
+    <text class="label ink-muted" x="0" y="100" font-size="13">Full lockup &mdash; app headers, PDF credit, marketing</text>
+  </g>
+
+  <!-- Mark alone -->
+  <g transform="translate(48, 164)">
+    <path class="brand" d="M0 0 H56 V42 L42 56 H0 Z"/>
+    <path class="accent" d="M56 0 V42 L42 56 L56 42 Z"/>
+    <text class="label ink-muted" x="80" y="36" font-size="13">Mark alone &mdash; app icon, favicon, under ~32px</text>
+  </g>
+
+  <!-- Wordmark alone -->
+  <g transform="translate(48, 254)">
+    <text class="wordmark ink" x="0" y="30" font-size="28" letter-spacing="-0.01em">Know My Home</text>
+    <rect class="accent" x="248" y="8" width="14" height="14"/>
+    <text class="label ink-muted" x="0" y="64" font-size="13">Wordmark alone &mdash; alongside a Cover or app icon already showing the mark</text>
+  </g>
+
+  <line class="line" x1="24" y1="148" x2="616" y2="148"/>
+  <line class="line" x1="24" y1="236" x2="616" y2="236"/>
+</svg>
+</body>
+</html>

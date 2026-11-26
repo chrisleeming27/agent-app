@@ -1,0 +1,48 @@
+<!-- @dsCard height=288 -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; background: var(--surface); }
+  .cover-name { font-family: var(--font-serif); font-weight: 600; }
+  .cover-tagline { font-family: var(--font-sans); }
+  .ink { fill: var(--ink); }
+  .ink-muted { fill: var(--ink-muted); }
+  .surface { fill: var(--surface); }
+  .brand { fill: var(--brand); }
+  .accent { fill: var(--accent); }
+  .link { fill: var(--link); }
+  .rule { stroke: var(--surface); stroke-width: 1; opacity: 0.55; }
+</style>
+</head>
+<body>
+<!--
+  Blocks: brand (space-6*6=192 wide, bleeds right+top edge) + accent square
+  (space-6*3=96) overlapping its base + link square (space-8=64). Arrangement:
+  one tall slab (brand) bleeding off the top-right corner, with two satellite
+  squares, right of x=480.
+  Pattern: three hairline rules (the surface token, 55% opacity) crossing the
+  brand slab like a baseline grid -- "editorial, serif, borders not shadows"
+  is the system's own row, chosen because fact sheets are a document of
+  hairline-divided rows, not cards.
+  Radius: rx=0 throughout -- this is a square system; radius tokens are
+  reserved for tappable controls (Button, SourceTag), never for identity
+  marks.
+  Scales used: space-6, space-8 (block sizes); no radius token used here.
+-->
+<svg viewBox="0 0 960 288" width="100%" role="img" aria-label="Know My Home">
+  <rect class="surface" x="0" y="0" width="960" height="288"/>
+  <rect class="brand" x="624" y="-24" width="336" height="332"/>
+  <rect class="accent" x="580" y="192" width="96" height="96"/>
+  <rect class="link" x="872" y="24" width="64" height="64"/>
+  <line class="rule" x1="624" y1="64" x2="960" y2="64"/>
+  <line class="rule" x1="624" y1="128" x2="960" y2="128"/>
+  <line class="rule" x1="624" y1="200" x2="912" y2="200"/>
+  <text class="cover-name ink" x="48" y="246" font-size="64" letter-spacing="-0.01em">Know My Home</text>
+  <text class="cover-tagline ink-muted" x="48" y="268" font-size="13">A fact sheet for every house.</text>
+</svg>
+</body>
+</html>

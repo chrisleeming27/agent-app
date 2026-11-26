@@ -1,0 +1,20 @@
+<!-- @dsCard group="Actions" height=120 subtitle="Primary / Secondary" -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@600&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; padding: var(--space-5); background: var(--surface); display: flex; gap: var(--space-4); align-items: center; }
+  button { font-family: var(--font-sans); font-weight: 600; font-size: 16px; border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); cursor: pointer; }
+  .primary { background: var(--brand); color: var(--surface); border: 1px solid var(--brand); }
+  .primary:active { background: var(--brand-pressed); border-color: var(--brand-pressed); }
+  .secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+  <button class="primary">Send to vendor</button>
+  <button class="secondary">Preview fact sheet</button>
+</body>
+</html>

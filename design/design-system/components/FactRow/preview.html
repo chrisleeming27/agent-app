@@ -1,0 +1,45 @@
+<!-- @dsCard group="Content" height=220 subtitle="Label, value and source, stacked" -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; padding: var(--space-5); background: var(--surface); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: none; }
+  .label { color: var(--ink-muted); }
+  .value { display: flex; align-items: center; gap: var(--space-3); }
+  .value-text { color: var(--ink); }
+  .tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: 3px var(--space-2); border-radius: var(--radius-full); border: 1px solid var(--line); color: var(--ink); white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
+  .dot--vendor { background: var(--ink-muted); }
+  .dot--record { background: var(--link); }
+  .dot--agent { background: var(--accent); }
+</style>
+</head>
+<body>
+  <div class="row">
+    <span class="label body-sm">Cladding</span>
+    <span class="value">
+      <span class="value-text body-strong">Brick veneer</span>
+      <span class="tag caption"><span class="dot dot--vendor"></span>Vendor</span>
+    </span>
+  </div>
+  <div class="row">
+    <span class="label body-sm">Title reference</span>
+    <span class="value">
+      <span class="value-text body-strong">CB12A/345</span>
+      <span class="tag caption"><span class="dot dot--record"></span>Record</span>
+    </span>
+  </div>
+  <div class="row">
+    <span class="label body-sm">Deck, 2019</span>
+    <span class="value">
+      <span class="value-text body-strong">Consented</span>
+      <span class="tag caption"><span class="dot dot--agent"></span>Agent</span>
+    </span>
+  </div>
+</body>
+</html>
