@@ -81,10 +81,38 @@ export function Questionnaire({ token }: { token: string }) {
     return true;
   }
 
+  // Catch two things found in testing: an impossible build year, and a "Yes"
+  // to a defect/claim/leak question with nothing said about it.
+  function validateSection(index: number): string | null {
+    for (const q of sections[index].questions) {
+      if (!isVisible(q, answers)) continue;
+      const a = answers[q.key];
+      if (q.kind === "year" && a && !a.not_sure && (a.value ?? "").trim() !== "") {
+        const y = Number(a.value);
+        if (!(y >= 1840 && y <= new Date().getFullYear())) {
+          return `"${q.label}" needs a year between 1840 and ${new Date().getFullYear()}. Choose "Not sure" if you don't know.`;
+        }
+      }
+      if (q.kind === "longtext" && q.showIf) {
+        const detail = answers[q.key];
+        const empty = !detail || (!detail.not_sure && (detail.value ?? "").trim() === "");
+        if (empty) {
+          return `You said Yes to an earlier question, so please add a line or two on "${q.label}". Buyers and your agent need this to be on the record.`;
+        }
+      }
+    }
+    return null;
+  }
+
   async function next() {
     setSaveError(null);
     setConfirmingUnsure(null);
     if (step >= 0 && step < sections.length && !locked) {
+      const problem = validateSection(step);
+      if (problem) {
+        setSaveError(problem);
+        return;
+      }
       setSaving(true);
       const ok = await saveSection(step);
       setSaving(false);

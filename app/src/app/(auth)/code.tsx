@@ -12,7 +12,8 @@ const RESEND_AFTER_SECONDS = 30;
 
 export default function CodeScreen() {
   const insets = useSafeAreaInsets();
-  const { phone } = useLocalSearchParams<{ phone: string }>();
+  const { phone, email } = useLocalSearchParams<{ phone?: string; email?: string }>();
+  const byEmail = !!email;
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,13 +29,15 @@ export default function CodeScreen() {
     if (token.length !== 6 || busy) return;
     setBusy(true);
     setError(null);
-    const { error: verifyError } = await supabase.auth.verifyOtp({ phone, token, type: "sms" });
+    const { error: verifyError } = await supabase.auth.verifyOtp(
+      byEmail ? { email: email!, token, type: "email" } : { phone: phone!, token, type: "sms" }
+    );
     setBusy(false);
     if (verifyError) {
       setError(
         /expired/i.test(verifyError.message)
           ? "That code has expired. Send a new one below."
-          : "That code didn't match. Check the text and try again."
+          : `That code didn't match. Check the ${byEmail ? "email" : "text"} and try again.`
       );
       return;
     }
@@ -44,9 +47,9 @@ export default function CodeScreen() {
 
   async function resend() {
     setError(null);
-    const { error: sendError } = await supabase.auth.signInWithOtp({ phone });
+    const { error: sendError } = await supabase.auth.signInWithOtp(byEmail ? { email: email! } : { phone: phone! });
     if (sendError) {
-      setError("We couldn't send another text just now. Wait a minute, then try again.");
+      setError("We couldn't send another code just now. Wait a minute, then try again.");
       return;
     }
     setCode("");
@@ -59,10 +62,10 @@ export default function CodeScreen() {
         contentContainerStyle={[styles.content, { paddingTop: insets.top + space[5], paddingBottom: insets.bottom + space[5] }]}
         keyboardShouldPersistTaps="handled"
       >
-        <TextLink label="Change number" onPress={() => router.back()} />
+        <TextLink label={byEmail ? "Change email" : "Change number"} onPress={() => router.back()} />
         <View style={{ height: space[6] }} />
-        <Heading>Enter the code we texted you</Heading>
-        <Body style={{ marginBottom: space[6] }}>Sent to {phone ? formatNz(phone) : "your mobile"}.</Body>
+        <Heading>{byEmail ? "Enter the code we emailed you" : "Enter the code we texted you"}</Heading>
+        <Body style={{ marginBottom: space[6] }}>{byEmail ? `Sent to ${email}. Check your junk folder if it doesn't arrive.` : `Sent to ${phone ? formatNz(phone) : "your mobile"}.`}</Body>
 
         <Field
           label="6-digit code"

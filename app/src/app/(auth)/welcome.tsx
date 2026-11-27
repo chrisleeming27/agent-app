@@ -1,5 +1,5 @@
 // Welcome screen. Layout follows design/screens/onboarding.html.
-// Sign-in and sign-up are the same step with a texted code, so the design's
+// Sign-in and sign-up are the same step with an emailed code, so the design's
 // two buttons collapse to one.
 
 import { router } from "expo-router";
@@ -32,7 +32,7 @@ export default function Welcome() {
 
         <View style={{ flex: 1 }} />
 
-        <Button label="Continue with your mobile" onPress={() => router.push("/phone")} />
+        <Button label="Continue with your email" onPress={() => router.push("/email")} />
         <Text style={styles.footnote}>For licensed New Zealand real estate professionals.</Text>
       </View>
     </View>

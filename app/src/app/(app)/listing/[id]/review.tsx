@@ -61,7 +61,14 @@ export default function Review() {
   const prompts = useMemo(() => riskPrompts(answers), [answers]);
   const followUps = sections
     .flatMap((s) => s.questions)
-    .filter((q) => q.significant && isVisible(q, answers) && (!answers[q.key] || answers[q.key]!.not_sure));
+    .filter((q) => {
+      if (!isVisible(q, answers)) return false;
+      const a = answers[q.key];
+      const missing = !a || a.not_sure || (a.value ?? "").trim() === "";
+      // A "Yes" to a defect, claim, dispute or leak question with no detail is
+      // flagged too, so it can't reach buyers as a bare "Yes".
+      return missing && (q.significant || !!q.showIf);
+    });
   const published = listing?.status === "published";
 
   async function signOff() {
