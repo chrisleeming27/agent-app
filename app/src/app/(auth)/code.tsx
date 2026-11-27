@@ -29,9 +29,14 @@ export default function CodeScreen() {
     if (token.length !== 6 || busy) return;
     setBusy(true);
     setError(null);
-    const { error: verifyError } = await supabase.auth.verifyOtp(
+    let { error: verifyError } = await supabase.auth.verifyOtp(
       byEmail ? { email: email!, token, type: "email" } : { phone: phone!, token, type: "sms" }
     );
+    if (verifyError && byEmail) {
+      // A first-time email is a sign-up, and Supabase checks its code as type "signup".
+      const retry = await supabase.auth.verifyOtp({ email: email!, token, type: "signup" });
+      if (!retry.error) verifyError = null;
+    }
     setBusy(false);
     if (verifyError) {
       setError(
