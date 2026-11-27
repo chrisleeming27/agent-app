@@ -26,12 +26,17 @@ export default function CodeScreen() {
   }, [wait]);
 
   async function verify(token = code) {
-    if (token.length !== 6 || busy) return;
+    if (token.length < 6 || busy) return;
     setBusy(true);
     setError(null);
-    const { error: verifyError } = await supabase.auth.verifyOtp(
+    let { error: verifyError } = await supabase.auth.verifyOtp(
       byEmail ? { email: email!, token, type: "email" } : { phone: phone!, token, type: "sms" }
     );
+    if (verifyError && byEmail) {
+      // A first-time email is a sign-up, and Supabase checks its code as type "signup".
+      const retry = await supabase.auth.verifyOtp({ email: email!, token, type: "signup" });
+      if (!retry.error) verifyError = null;
+    }
     setBusy(false);
     if (verifyError) {
       setError(
@@ -68,20 +73,19 @@ export default function CodeScreen() {
         <Body style={{ marginBottom: space[6] }}>{byEmail ? `Sent to ${email}. Check your junk folder if it doesn't arrive.` : `Sent to ${phone ? formatNz(phone) : "your mobile"}.`}</Body>
 
         <Field
-          label="6-digit code"
+          label="Code from the email"
           value={code}
           onChangeText={(t) => {
-            const digits = t.replace(/\D/g, "").slice(0, 6);
+            const digits = t.replace(/\D/g, "").slice(0, 10);
             setCode(digits);
             if (error) setError(null);
-            if (digits.length === 6) verify(digits);
           }}
-          placeholder="123456"
+          placeholder="Enter the code"
           keyboardType="number-pad"
           textContentType="oneTimeCode"
           autoComplete="sms-otp"
           autoFocus
-          maxLength={6}
+          maxLength={10}
           error={error}
           style={styles.codeInput}
         />
@@ -93,7 +97,7 @@ export default function CodeScreen() {
         )}
 
         <View style={{ flex: 1 }} />
-        <Button label="Sign in" onPress={() => verify()} busy={busy} disabled={code.length !== 6} />
+        <Button label="Sign in" onPress={() => verify()} busy={busy} disabled={code.length < 6} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

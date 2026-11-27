@@ -72,9 +72,18 @@ export default function Review() {
     });
   const published = listing?.status === "published";
 
+  function startSignOff() {
+    if (prompts.length > 0 && !hazardNote.trim()) {
+      setError("Before you sign off, add the disclosure for buyers in the box under the clay warning near the top. It prints on the fact sheet.");
+      return;
+    }
+    setError(null);
+    setConfirmSignOff(true);
+  }
+
   async function signOff() {
     if (prompts.length > 0 && !hazardNote.trim()) {
-      setError("Add a disclosure note for the risk flagged above. It prints on the fact sheet.");
+      setError("Before you sign off, add the disclosure for buyers in the box under the clay warning near the top. It prints on the fact sheet.");
       setConfirmSignOff(false);
       return;
     }
@@ -86,10 +95,11 @@ export default function Review() {
     });
     setBusy(false);
     if (e) {
-      setError("Sign-off didn't go through. Check your connection and try again.");
+      setError(`Sign-off didn't go through (${e.message}). Check your connection and try again.`);
+      setConfirmSignOff(false);
       return;
     }
-    router.back();
+    router.replace({ pathname: "/listing/[id]", params: { id } });
   }
 
   if (!listing) return <TopBar title="Review & sign off" onBack={() => router.back()} />;
@@ -99,7 +109,15 @@ export default function Review() {
       <TopBar title="Review & sign off" onBack={() => router.back()} />
       <Screen
         bottom={
-          published ? null : confirmSignOff ? (
+          published ? null : (
+            <View style={{ flex: 1 }}>
+              {error ? (
+                <Text style={{ fontFamily: font.sansMedium, fontSize: 14, lineHeight: 20, color: c.signal, marginBottom: space[3] }} accessibilityRole="alert">
+                  {error}
+                </Text>
+              ) : null}
+              <View style={{ flexDirection: "row", gap: space[3] }}>
+          {confirmSignOff ? (
             <>
               <View style={{ flex: 1 }}>
                 <Button label="Not yet" variant="secondary" onPress={() => setConfirmSignOff(false)} />
@@ -110,7 +128,10 @@ export default function Review() {
             </>
           ) : (
             <View style={{ flex: 1 }}>
-              <Button label="Sign off & publish" onPress={() => setConfirmSignOff(true)} />
+              <Button label="Sign off & publish" onPress={startSignOff} />
+            </View>
+          )}
+              </View>
             </View>
           )
         }
@@ -182,7 +203,6 @@ export default function Review() {
           );
         })}
 
-        {error ? <Body style={{ color: c.ink, fontFamily: font.sansMedium, marginTop: space[5] }}>{error}</Body> : null}
         {confirmSignOff && !published ? (
           <Body style={{ marginTop: space[5], color: c.ink }}>
             Signing off publishes this fact sheet under your name. Buyers will see every answer above, labelled with its
