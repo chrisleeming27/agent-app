@@ -4,6 +4,8 @@ import QRCode from "qrcode";
 import { LogoMark } from "@/components/LogoMark";
 import { anonClient } from "@/lib/supabase/anon";
 import { type Answer, QUESTION_BY_KEY, isVisible, sectionsFor, sourceLabel } from "@/lib/shared/questions";
+import type { Neighbourhood as NeighbourhoodData } from "@/lib/shared/neighbourhood";
+import { Neighbourhood } from "./Neighbourhood";
 import { PrintButton } from "./PrintButton";
 
 type Sheet = {
@@ -18,6 +20,7 @@ type Sheet = {
   agent_licence: string | null;
   agency_name: string | null;
   facts: Answer[];
+  neighbourhood: NeighbourhoodData | null;
 };
 
 export const metadata = { title: "Property fact sheet · Know My Home" };
@@ -114,6 +117,7 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
                 </div>
               );
             })}
+            {s.id === "neighbourhood" && sheet.neighbourhood && <Neighbourhood n={sheet.neighbourhood} />}
           </section>
         );
       })}

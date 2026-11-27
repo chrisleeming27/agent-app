@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Chips } from "@/components/Chips";
+import { NeighbourhoodReview } from "@/components/NeighbourhoodReview";
 import { Screen, TopBar } from "@/components/Screen";
 import { SourceTag } from "@/components/SourceTag";
 import { Body, Button, Field, Heading } from "@/components/ui";
@@ -176,6 +177,7 @@ export default function Review() {
                   }}
                 />
               ))}
+              {s.id === "neighbourhood" ? <NeighbourhoodReview listingId={listing.id} /> : null}
             </View>
           );
         })}
