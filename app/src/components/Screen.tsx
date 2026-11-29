@@ -1,13 +1,27 @@
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { LogoMark } from "@/components/Logo";
 import { color, font, space } from "@/theme/tokens";
+
+/** Back to the listings list from anywhere, clearing the screens in between. */
+export function goHome() {
+  if (router.canDismiss()) router.dismissAll();
+  else router.replace("/");
+}
+
+/** Back one screen, or home if there's nothing to go back to (e.g. a refreshed web page). */
+export function goBack() {
+  if (router.canGoBack()) router.back();
+  else goHome();
+}
 
 const c = color.light;
 
-/** Top bar with a back arrow and centred title, as in design/screens/review-signoff.html. */
-export function TopBar({ title, onBack }: { title: string; onBack?: () => void }) {
+/** Top bar with a back arrow, centred title and a home mark, as in design/screens/review-signoff.html. */
+export function TopBar({ title, onBack = goBack }: { title: string; onBack?: () => void }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.topBar, { paddingTop: insets.top + space[3] }]}>
@@ -21,7 +35,9 @@ export function TopBar({ title, onBack }: { title: string; onBack?: () => void }
       <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
         {title}
       </Text>
-      <View style={styles.back} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Home: your listings" onPress={goHome} style={styles.back} hitSlop={8}>
+        <LogoMark size={24} />
+      </Pressable>
     </View>
   );
 }

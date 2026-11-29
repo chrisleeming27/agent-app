@@ -101,11 +101,11 @@ export default function Review() {
     router.replace({ pathname: "/listing/[id]", params: { id } });
   }
 
-  if (!listing) return <TopBar title="Review & sign off" onBack={() => router.back()} />;
+  if (!listing) return <TopBar title="Review & sign off" />;
 
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Review & sign off" onBack={() => router.back()} />
+      <TopBar title="Review & sign off" />
       <Screen
         bottom={
           published ? null : (

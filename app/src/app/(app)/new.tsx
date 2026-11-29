@@ -59,7 +59,7 @@ export default function NewListing() {
 
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="New listing" onBack={() => router.back()} />
+      <TopBar title="New listing" />
       <Screen bottom={<View style={{ flex: 1 }}><Button label="Save listing" onPress={save} busy={busy} /></View>}>
         <Field label="Street address" value={address} onChangeText={setAddress} placeholder="14 Totara Grove" autoCapitalize="words" textContentType="streetAddressLine1" />
         <Field label="Suburb" value={suburb} onChangeText={setSuburb} placeholder="Karori" autoCapitalize="words" />

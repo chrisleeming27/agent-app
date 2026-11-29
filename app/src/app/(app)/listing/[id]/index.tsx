@@ -5,7 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Linking, Platform, StyleSheet, Text, View } from "react-native";
 
-import { Screen, TopBar } from "@/components/Screen";
+import { goHome, Screen, TopBar } from "@/components/Screen";
 import { Body, Button, Heading, TextLink } from "@/components/ui";
 import {
   LISTING_COLUMNS,
@@ -97,7 +97,7 @@ export default function ListingDetail() {
   if (!listing) {
     return (
       <View style={{ flex: 1 }}>
-        <TopBar title="Listing" onBack={() => router.back()} />
+        <TopBar title="Listing" />
       </View>
     );
   }
@@ -107,7 +107,7 @@ export default function ListingDetail() {
 
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Listing" onBack={() => router.back()} />
+      <TopBar title="Listing" />
       <Screen>
         <Heading style={{ marginBottom: space[1] }}>{listing.address_line}</Heading>
         <Body style={{ fontSize: 14 }}>{[listing.suburb, listing.city].filter(Boolean).join(", ")}</Body>
@@ -174,7 +174,7 @@ export default function ListingDetail() {
 
         {note ? <Body style={{ color: c.ink, fontFamily: font.sansMedium, marginTop: space[4] }}>{note}</Body> : null}
         <View style={{ alignItems: "center", marginTop: space[6] }}>
-          <TextLink label="Back to listings" onPress={() => router.back()} />
+          <TextLink label="Back to listings" onPress={goHome} />
         </View>
       </Screen>
     </View>

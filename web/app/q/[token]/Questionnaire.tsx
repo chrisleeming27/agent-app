@@ -274,8 +274,12 @@ export function Questionnaire({ token }: { token: string }) {
   const section = sections[step];
   return (
     <main className="page">
-      <div className="small muted" style={{ display: "flex", justifyContent: "space-between" }}>
-        <span>
+      <div className="small muted" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button type="button" className="linkish" aria-label="Back to the start" title="Back to the start"
+            onClick={() => { setStep(-1); window.scrollTo({ top: 0 }); }} style={{ lineHeight: 0 }}>
+            <LogoMark size={22} />
+          </button>
           Step {step + 1} of {sections.length} · {section.title}
         </span>
         <span>{listing.address_line}</span>
