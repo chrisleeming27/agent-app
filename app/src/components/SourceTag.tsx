@@ -8,7 +8,7 @@ export function SourceTag({ label }: { label: string }) {
   const dot =
     label === "Confirmed by agent" ? color.light.accent : label === "Public record" ? color.light.link : color.light.inkMuted;
   return (
-    <View style={styles.tag} accessibilityLabel={`Source: ${label}`}>
+    <View style={styles.tag}>
       <View style={[styles.dot, { backgroundColor: dot }]} />
       <Text style={styles.text}>{label}</Text>
     </View>

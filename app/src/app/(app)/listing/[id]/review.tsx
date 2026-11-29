@@ -129,7 +129,7 @@ export default function Review() {
           published && !update ? null : (
             <View style={{ flex: 1 }}>
               {error ? (
-                <Text style={{ fontFamily: font.sansMedium, fontSize: 14, lineHeight: 20, color: c.signal, marginBottom: space[3] }} accessibilityRole="alert">
+                <Text style={{ fontFamily: font.sansMedium, fontSize: 14, lineHeight: 20, color: c.ink, marginBottom: space[3] }} accessibilityRole="alert">
                   {error}
                 </Text>
               ) : null}
@@ -295,7 +295,9 @@ function FactRow(props: {
         disabled={readOnly}
         onPress={props.onToggle}
         accessibilityRole="button"
-        accessibilityLabel={`${q.factLabel}: ${known ? answer!.value : "not known"}. Tap to check or edit.`}
+        // No custom label: the row's visible text (label, value, source) is its name, so what
+        // voice-control users see is what they can say (WCAG 2.5.3). The hint says what tapping does.
+        accessibilityHint="Opens the answer to check or edit"
         style={styles.rowMain}
       >
         <Text style={styles.label}>{q.factLabel}</Text>
@@ -423,7 +425,7 @@ const styles = StyleSheet.create({
   err: { fontFamily: font.sansMedium, fontSize: 13, color: c.ink },
   input: {
     borderWidth: 1,
-    borderColor: c.line,
+    borderColor: c.inkMuted,
     borderRadius: radius.sm,
     paddingVertical: 12,
     paddingHorizontal: space[4],

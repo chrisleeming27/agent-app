@@ -71,6 +71,9 @@ the highlights:
   anything else.
 - **line** — a hairline divider colour that replaces card borders and
   shadows throughout.
+  It's too faint (1.3:1) to be the only edge of a control, so outlined
+  controls (secondary buttons, inputs, choice chips) use **ink-muted**
+  for their border instead, to meet WCAG 2.1 AA non-text contrast (3:1).
 
 ## Type
 
