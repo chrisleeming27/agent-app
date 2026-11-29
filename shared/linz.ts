@@ -136,3 +136,9 @@ export function linzFlags(d: LinzData, propertyType: string | null, yearBuilt: s
   }
   return flags;
 }
+
+/** Aerial photo centred on a point, from LINZ Basemaps' public preview service
+ * (no key; CC BY 4.0, credit "LINZ"). The centre of the image is the point. */
+export const aerialUrl = (lat: number, lng: number, zoom = 19) =>
+  `https://basemaps.linz.govt.nz/v1/preview/aerial/WebMercatorQuad/${zoom}/${lng.toFixed(7)}/${lat.toFixed(7)}`;
+export const AERIAL_CREDIT = "Aerial photo from LINZ Basemaps (CC BY 4.0). The pin marks the address, not the boundary.";

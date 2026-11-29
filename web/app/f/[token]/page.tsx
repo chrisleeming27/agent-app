@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { LogoMark } from "@/components/LogoMark";
 import { anonClient } from "@/lib/supabase/anon";
 import { type Answer, QUESTION_BY_KEY, isVisible, sectionsFor, sourceLabel } from "@/lib/shared/questions";
-import { type LinzData, linzRows } from "@/lib/shared/linz";
+import { AERIAL_CREDIT, type LinzData, aerialUrl, linzRows } from "@/lib/shared/linz";
 import { Gallery, type GalleryImage } from "./Gallery";
 import { PrintButton } from "./PrintButton";
 
@@ -109,6 +109,21 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
       )}
 
       <Gallery title="Photos" images={photos} kind="photo" />
+
+      {sheet.linz?.data.location && (
+        <section className="aerial">
+          <h2 className="section-title">From above</h2>
+          <div className="aerial-frame">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={aerialUrl(sheet.linz.data.location.lat, sheet.linz.data.location.lng)} alt={`Aerial photo of ${sheet.address_line}`} loading="lazy" />
+            <span className="aerial-pin" aria-hidden="true" />
+          </div>
+          <p className="small muted" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <span className="tag record"><i />Public record</span>
+            {AERIAL_CREDIT}
+          </p>
+        </section>
+      )}
 
       {publicRows.length > 0 ? (
         <section>

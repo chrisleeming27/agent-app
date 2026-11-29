@@ -9,7 +9,7 @@ import { SourceTag } from "@/components/SourceTag";
 import { Body, Button } from "@/components/ui";
 import { fetchAndSaveLinz } from "@/lib/listings";
 import { supabase } from "@/lib/supabase";
-import { type LinzData, linzFlags, linzRows } from "@/shared/linz";
+import { AERIAL_CREDIT, type LinzData, aerialUrl, linzFlags, linzRows } from "@/shared/linz";
 import { color, font, radius, space } from "@/theme/tokens";
 
 const c = color.light;
@@ -150,6 +150,11 @@ export function ListingExtras({ listingId, addressId, propertyType, yearBuilt, o
         </View>
       ) : (
         <View>
+          <View style={styles.aerial}>
+            <Image source={{ uri: aerialUrl(linz.location.lat, linz.location.lng) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityLabel="Aerial photo of the property" />
+            <View style={styles.pin} />
+          </View>
+          <Text style={[styles.meta, { marginBottom: space[2] }]}>{AERIAL_CREDIT}</Text>
           {flags.map((f) => (
             <View key={f} style={styles.flag}><Text style={styles.flagText}>{f}</Text></View>
           ))}
@@ -189,6 +194,8 @@ const styles = StyleSheet.create({
   pill: { paddingVertical: 8, paddingHorizontal: 12, minHeight: 44, justifyContent: "center", borderRadius: radius.full, borderWidth: 1, borderColor: c.line },
   pillOn: { backgroundColor: c.brand, borderColor: c.brand },
   pillText: { fontFamily: font.sansMedium, fontSize: 14, color: c.ink },
+  aerial: { width: "100%", aspectRatio: 1200 / 630, marginTop: space[2], marginBottom: space[2], borderRadius: radius.md, overflow: "hidden", backgroundColor: c.surfaceRaised, borderWidth: 1, borderColor: c.line },
+  pin: { position: "absolute", left: "50%", top: "50%", width: 18, height: 18, marginLeft: -9, marginTop: -9, borderRadius: 9, borderWidth: 3, borderColor: "#fff", backgroundColor: c.brand },
   flag: { paddingVertical: space[3], borderBottomWidth: 1, borderColor: c.line },
   flagText: { fontFamily: font.sansMedium, fontSize: 15, lineHeight: 21, color: c.ink },
 });
