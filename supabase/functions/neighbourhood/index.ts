@@ -308,7 +308,7 @@ Deno.serve(async (req) => {
       matched: loc.label,
       precise: loc.precise,
       source: loc.source,
-      source_url: "https://www.openstreetmap.org/copyright",
+      source_url: loc.source.startsWith("LINZ") ? "https://data.linz.govt.nz/layer/123113" : "https://www.openstreetmap.org/copyright",
     },
     schools: s,
     transport: t,
