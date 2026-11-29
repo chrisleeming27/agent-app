@@ -13,7 +13,6 @@ import {
   type Neighbourhood,
   distance,
   findAddress,
-  findPlaces,
   isStale,
   nzDate,
   routeLine,
@@ -53,9 +52,9 @@ export function NeighbourhoodReview({ listingId, address }: { listingId: string;
     load();
   }, [load]);
 
-  // The address and nearby places are looked up from this device: OpenStreetMap's
-  // public services refuse requests from our server. The server adds school
-  // zones and Metlink, then saves.
+  // The address is found from this device: OpenStreetMap's public address
+  // services refuse requests from our server. The server then adds school
+  // zones, Metlink and nearby places, and saves.
   async function lookUp() {
     setBusy("lookup");
     setErr(null);
@@ -65,11 +64,9 @@ export function NeighbourhoodReview({ listingId, address }: { listingId: string;
       const loc = await findAddress(q).catch(() => undefined);
       if (loc === undefined) return setErr(ERRORS.geocode_failed);
       if (loc === null) return setErr(ERRORS.address_not_found);
-      setStep("Looking up shops, parks and services nearby…");
-      const places = await findPlaces(loc.lat, loc.lng);
-      setStep("Adding school zones and buses…");
+      setStep("Looking up school zones, buses and what's nearby…");
       const { error } = await supabase.functions.invoke("neighbourhood", {
-        body: { listing_id: listingId, query: q, location: loc, places },
+        body: { listing_id: listingId, query: q, location: loc },
       });
       if (error) {
         let code = "";
@@ -162,7 +159,7 @@ export function NeighbourhoodReview({ listingId, address }: { listingId: string;
         ) : null}
         {err ? <Text style={styles.err}>{err}</Text> : null}
         {busy === "lookup" ? (
-          <Text style={styles.caption}>{step ?? "Looking up."} This can take up to a minute.</Text>
+          <Text style={styles.caption}>{step ?? "Looking up."}</Text>
         ) : null}
         <Button
           label={row ? "Look up again" : "Look up the neighbourhood"}

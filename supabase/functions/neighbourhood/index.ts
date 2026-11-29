@@ -7,12 +7,12 @@
 // Sources (each group records its own source and checked date, because every
 // fact on the sheet shows where it came from):
 //   location  OpenStreetMap Nominatim, Photon as backup (LINZ NZ Addresses needs a key; later)
-//   NOTE: OpenStreetMap's public services refuse Supabase's servers, so the app
-//   finds the location and nearby places on the agent's device and sends them
-//   in the body ({ location, places }). The lookups here are a fallback.
+//   NOTE: OpenStreetMap's public address services refuse Supabase's servers, so
+//   the app finds the location on the agent's device and sends it in the body
+//   ({ location }). The server lookup here is a fallback.
 //   schools   Ministry of Education enrolment zones, via Eagle Technology
 //   transport Metlink GTFS stops and routes, Greater Wellington Regional Council
-//   places    OpenStreetMap contributors, via Overpass
+//   places    OpenStreetMap contributors, via Esri's OSM layers on ArcGIS Online
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -182,23 +182,47 @@ const KINDS: { kind: string; filter: string; r: number; max: number }[] = [
   { kind: "Swimming pool or sports centre", filter: '[leisure~"^(swimming_pool|sports_centre)$"][name][access!=private]', r: 2000, max: 1 },
 ];
 
+// OpenStreetMap data as published by Esri's OpenStreetMap team on ArcGIS Online
+// (refreshed from OSM regularly). Used instead of the public Overpass servers,
+// which are too slow and refuse Supabase. Points for shops and amenities
+// mapped as a single node; Buildings and Leisure for ones mapped as outlines
+// (supermarkets, libraries, parks), measured to their centre.
+const OSM_AU = "https://services-ap1.arcgis.com/iA7fZQOnjY9D67Zx/arcgis/rest/services";
+type Tagged = { tags: Record<string, string>; lat: number; lon: number };
+
+async function osmLayer(service: string, where: string, fields: string, lat: number, lng: number, dist: number, polygon: boolean): Promise<Tagged[]> {
+  const u = `${OSM_AU}/${service}/FeatureServer/0/query?${point(lat, lng)}&distance=${dist}&units=esriSRUnit_Meter` +
+    `&where=${encodeURIComponent(where)}&outFields=${fields}&outSR=4326&f=json` +
+    (polygon ? "&returnGeometry=false&returnCentroid=true" : "&returnGeometry=true");
+  const r = await getJson(u, undefined, 15000);
+  return ((r.features ?? []) as { attributes: Record<string, unknown>; geometry?: { x: number; y: number }; centroid?: { x: number; y: number } }[])
+    .map((f) => {
+      const g = polygon ? f.centroid : f.geometry;
+      const tags: Record<string, string> = {};
+      for (const [k, v] of Object.entries(f.attributes)) if (v !== null && v !== undefined && v !== "") tags[k] = String(v);
+      return g ? { tags, lat: g.y, lon: g.x } : null;
+    })
+    .filter((x): x is Tagged => x !== null);
+}
+
+const SHOPS = "shop IN ('supermarket','convenience')";
+const AMENITIES = "amenity IN ('pharmacy','library','kindergarten','childcare','doctors','clinic')";
+const LEISURE = "leisure IN ('park','nature_reserve','playground','swimming_pool','sports_centre')";
+
 async function places(lat: number, lng: number, now: string): Promise<Group<{ name: string; kind: string; distance_m: number }>> {
-  const base = { source: "OpenStreetMap contributors", source_url: "https://www.openstreetmap.org/copyright", checked_at: now };
-  const q = `[out:json][timeout:45];(${KINDS.map((k) => `nw${k.filter}(around:${k.r},${lat},${lng});`).join("")});out center tags;`;
-  const ask = (host: string, ms: number) =>
-    getJson(`${host}/api/interpreter`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "data=" + encodeURIComponent(q),
-    }, ms);
+  const base = { source: "OpenStreetMap contributors (via Esri)", source_url: "https://www.openstreetmap.org/copyright", checked_at: now };
   try {
-    // The public Overpass servers are busy at times: try the main one, then a mirror.
-    const r = await ask("https://overpass-api.de", 50000).catch(() => ask("https://overpass.kumi.systems", 50000));
-    const els = (r.elements ?? []) as { tags?: Record<string, string>; lat?: number; lon?: number; center?: { lat: number; lon: number } }[];
+    const parts = await Promise.allSettled([
+      osmLayer("OSM_AU_Shops", SHOPS, "name,shop", lat, lng, 2000, false),
+      osmLayer("OSM_AU_Amenities", AMENITIES, "name,amenity", lat, lng, 2000, false),
+      osmLayer("OSM_AU_Buildings", `${SHOPS} OR ${AMENITIES}`, "name,shop,amenity", lat, lng, 2000, true),
+      osmLayer("OSM_AU_Leisure", LEISURE, "name,leisure,access", lat, lng, 2000, true),
+    ]);
+    if (parts.every((p) => p.status === "rejected")) throw (parts[0] as PromiseRejectedResult).reason;
+    const els = parts.flatMap((p) => (p.status === "fulfilled" ? p.value : []));
     const items: { name: string; kind: string; distance_m: number }[] = [];
     for (const k of KINDS) {
       const match = (t: Record<string, string>) => {
-        // re-apply the filter client side so each element lands in one kind
         if (k.kind === "Supermarket") return t.shop === "supermarket";
         if (k.kind.startsWith("Dairy")) return t.shop === "convenience";
         if (k.kind === "Pharmacy") return t.amenity === "pharmacy";
@@ -211,11 +235,8 @@ async function places(lat: number, lng: number, now: string): Promise<Group<{ na
       };
       const seen = new Set<string>();
       els
-        .filter((e) => e.tags && match(e.tags))
-        .map((e) => {
-          const p = e.center ?? { lat: e.lat!, lon: e.lon! };
-          return { name: e.tags!.name ?? (k.kind === "Playground" ? "Playground" : ""), kind: k.kind, distance_m: metres(lat, lng, p.lat, p.lon) };
-        })
+        .filter((e) => match(e.tags))
+        .map((e) => ({ name: e.tags.name ?? (k.kind === "Playground" ? "Playground" : ""), kind: k.kind, distance_m: metres(lat, lng, e.lat, e.lon) }))
         .filter((x) => x.name && x.distance_m <= k.r)
         .sort((a, b) => a.distance_m - b.distance_m)
         .filter((x) => (seen.has(x.name) ? false : (seen.add(x.name), true)))
@@ -224,7 +245,7 @@ async function places(lat: number, lng: number, now: string): Promise<Group<{ na
     }
     return { status: "ok", items, ...base };
   } catch (e) {
-    return { status: "error", items: [], note: `OpenStreetMap didn't answer (${String(e)}). Look up again in a few minutes.`, ...base };
+    return { status: "error", items: [], note: `OpenStreetMap data didn't answer (${String(e)}). Look up again in a few minutes.`, ...base };
   }
 }
 
@@ -238,24 +259,6 @@ function cleanLocation(v: unknown): Loc | null {
   const source = ["OpenStreetMap Nominatim", "OpenStreetMap (Photon)"].includes(String(o.source)) ? String(o.source) : "OpenStreetMap";
   return { lat, lng, label: str(o.label, 300) || "Unnamed location", precise: o.precise === true, source };
 }
-function cleanPlaces(v: unknown): Group<{ name: string; kind: string; distance_m: number }> | null {
-  const o = v as Record<string, unknown> | null;
-  if (!o || typeof o !== "object" || !Array.isArray(o.items)) return null;
-  const items = (o.items as Record<string, unknown>[])
-    .slice(0, 40)
-    .map((i) => ({ name: str(i?.name, 120), kind: str(i?.kind, 60), distance_m: Math.round(Number(i?.distance_m)) }))
-    .filter((i) => i.name && i.kind && i.distance_m >= 0 && i.distance_m <= 5000);
-  const checked = new Date(String(o.checked_at));
-  return {
-    status: o.status === "error" ? "error" : "ok",
-    items: o.status === "error" ? [] : items,
-    note: o.status === "error" ? str(o.note, 300) || undefined : undefined,
-    source: "OpenStreetMap contributors",
-    source_url: "https://www.openstreetmap.org/copyright",
-    checked_at: isNaN(checked.getTime()) ? new Date().toISOString() : checked.toISOString(),
-  };
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -265,7 +268,7 @@ Deno.serve(async (req) => {
     global: { headers: { Authorization: auth } },
   });
 
-  let body: { listing_id?: string; query?: string; location?: unknown; places?: unknown };
+  let body: { listing_id?: string; query?: string; location?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -299,12 +302,7 @@ Deno.serve(async (req) => {
   if (!loc) return json({ error: "address_not_found", query }, 404);
 
   const now = new Date().toISOString();
-  const sent = cleanPlaces(body.places);
-  const [s, t, p] = await Promise.all([
-    schools(loc.lat, loc.lng, now),
-    transport(loc.lat, loc.lng, now),
-    sent ? Promise.resolve(sent) : places(loc.lat, loc.lng, now),
-  ]);
+  const [s, t, p] = await Promise.all([schools(loc.lat, loc.lng, now), transport(loc.lat, loc.lng, now), places(loc.lat, loc.lng, now)]);
   const data = {
     location: {
       matched: loc.label,

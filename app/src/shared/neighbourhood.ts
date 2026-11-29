@@ -93,11 +93,10 @@ export function hasAny(n: NeighbourhoodData | undefined): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Lookups that run on the agent's device. OpenStreetMap's public services
-// (Nominatim, Photon, Overpass) refuse or time out for requests from
-// Supabase's servers, so the app does these two steps itself and sends the
-// results to the `neighbourhood` function, which adds school zones and
-// Metlink and saves. Same sources, same labels on the sheet.
+// Address lookup that runs on the agent's device. OpenStreetMap's public
+// address services (Nominatim, Photon) refuse requests from Supabase's
+// servers, so the app finds the location and sends it to the `neighbourhood`
+// function, which adds school zones, Metlink and nearby places, and saves.
 
 export type Located = { lat: number; lng: number; label: string; precise: boolean; source: string };
 
@@ -140,59 +139,5 @@ export async function findAddress(q: string): Promise<Located | null> {
       precise: !!p.housenumber,
       source: "OpenStreetMap (Photon)",
     };
-  }
-}
-
-function metres(lat1: number, lng1: number, lat2: number, lng2: number) {
-  const R = 6371000, rad = Math.PI / 180;
-  const a =
-    Math.sin(((lat2 - lat1) * rad) / 2) ** 2 +
-    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lng2 - lng1) * rad) / 2) ** 2;
-  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
-}
-
-// What buyers ask about at open homes: up to `max` nearest of each, within `r` metres.
-const KINDS: { kind: string; filter: string; r: number; max: number; match: (t: Record<string, string>) => boolean }[] = [
-  { kind: "Supermarket", filter: "[shop=supermarket]", r: 2000, max: 2, match: (t) => t.shop === "supermarket" },
-  { kind: "Dairy or convenience store", filter: "[shop=convenience]", r: 1000, max: 1, match: (t) => t.shop === "convenience" },
-  { kind: "Pharmacy", filter: "[amenity=pharmacy]", r: 2000, max: 1, match: (t) => t.amenity === "pharmacy" },
-  { kind: "Medical centre", filter: '[amenity~"^(doctors|clinic)$"]', r: 2000, max: 1, match: (t) => t.amenity === "doctors" || t.amenity === "clinic" },
-  { kind: "Library", filter: "[amenity=library]", r: 2000, max: 1, match: (t) => t.amenity === "library" },
-  { kind: "Early childhood centre", filter: '[amenity~"^(kindergarten|childcare)$"]', r: 1500, max: 2, match: (t) => t.amenity === "kindergarten" || t.amenity === "childcare" },
-  { kind: "Park or reserve", filter: '[leisure~"^(park|nature_reserve)$"][name]', r: 1000, max: 2, match: (t) => (t.leisure === "park" || t.leisure === "nature_reserve") && !!t.name },
-  { kind: "Playground", filter: "[leisure=playground]", r: 1000, max: 1, match: (t) => t.leisure === "playground" },
-  { kind: "Swimming pool or sports centre", filter: '[leisure~"^(swimming_pool|sports_centre)$"][name][access!=private]', r: 2000, max: 1, match: (t) => (t.leisure === "swimming_pool" || t.leisure === "sports_centre") && !!t.name && t.access !== "private" },
-];
-
-export async function findPlaces(lat: number, lng: number): Promise<Group<Place>> {
-  const base = { source: "OpenStreetMap contributors", source_url: "https://www.openstreetmap.org/copyright", checked_at: new Date().toISOString() };
-  const q = `[out:json][timeout:45];(${KINDS.map((k) => `nw${k.filter}(around:${k.r},${lat},${lng});`).join("")});out center tags;`;
-  const ask = (host: string) =>
-    getJson(`${host}/api/interpreter`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "data=" + encodeURIComponent(q),
-    }, 55000);
-  try {
-    const r = await ask("https://overpass-api.de").catch(() => ask("https://overpass.kumi.systems"));
-    const els = (r.elements ?? []) as { tags?: Record<string, string>; lat?: number; lon?: number; center?: { lat: number; lon: number } }[];
-    const items: Place[] = [];
-    for (const k of KINDS) {
-      const seen = new Set<string>();
-      els
-        .filter((e) => e.tags && k.match(e.tags))
-        .map((e) => {
-          const p = e.center ?? { lat: e.lat!, lon: e.lon! };
-          return { name: e.tags!.name ?? (k.kind === "Playground" ? "Playground" : ""), kind: k.kind, distance_m: metres(lat, lng, p.lat, p.lon) };
-        })
-        .filter((x) => x.name && x.distance_m <= k.r)
-        .sort((a, b) => a.distance_m - b.distance_m)
-        .filter((x) => (seen.has(x.name) ? false : (seen.add(x.name), true)))
-        .slice(0, k.max)
-        .forEach((x) => items.push(x));
-    }
-    return { status: "ok", items, ...base };
-  } catch (e) {
-    return { status: "error", items: [], note: `OpenStreetMap didn't answer (${String(e)}). Look up again in a few minutes.`, ...base };
   }
 }
