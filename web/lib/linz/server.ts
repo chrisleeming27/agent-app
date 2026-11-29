@@ -70,7 +70,7 @@ function toAddress(f: Feature): LinzAddress {
 
 /** Up to 8 current addresses starting with what the agent typed, e.g. "12 Aro St". */
 export async function searchAddresses(query: string): Promise<LinzAddress[]> {
-  const q = ascii(query).replace(/\s+/g, " ").trim();
+  const q = ascii(query.split(",")[0]).replace(/\s+/g, " ").trim();
   if (q.length < 3) return [];
   const features = await wfs("layer-123113", {
     count: "8",

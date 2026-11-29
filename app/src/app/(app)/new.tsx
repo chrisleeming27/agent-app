@@ -31,7 +31,9 @@ export default function NewListing() {
 
   // LINZ address autocomplete. Typing still works if LINZ doesn't answer.
   useEffect(() => {
-    const q = address.trim();
+    // LINZ matches from the start of the address, so search on the street part only:
+    // "17 Perth Street, Newtown, Wellington" -> "17 Perth Street".
+    const q = address.split(",")[0].trim();
     if (match || q.length < 3) {
       setSuggestions([]);
       setSearchFailed(false);
@@ -67,7 +69,17 @@ export default function NewListing() {
   }
 
   async function save() {
-    if (!address.trim() || !city.trim()) {
+    // Someone may type the whole address in the first box: "17 Perth Street, Newtown, Wellington".
+    const parts = address.split(",").map((x) => x.trim()).filter(Boolean);
+    let street = address.trim();
+    let sub = suburb.trim();
+    let town = city.trim();
+    if (!match && parts.length > 1) {
+      street = parts[0];
+      if (!town) town = parts[parts.length - 1];
+      if (!sub && parts.length > 2) sub = parts[1];
+    }
+    if (!street || !town) {
       setError("Add the street address and city.");
       return;
     }
@@ -82,9 +94,9 @@ export default function NewListing() {
       .from("listings")
       .insert({
         agent_id: agent!.id,
-        address_line: address.trim(),
-        suburb: suburb.trim() || null,
-        city: city.trim(),
+        address_line: street,
+        suburb: sub || null,
+        city: town,
         property_type: type,
         vendor_name: vendorName.trim() || null,
         vendor_phone: phone,
