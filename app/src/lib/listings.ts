@@ -83,15 +83,12 @@ export async function shareText(message: string): Promise<"shared" | "copied"> {
 import type { LinzAddress, LinzData } from "@/shared/linz";
 import { supabase } from "./supabase";
 
+// Calls the "linz" Supabase edge function with the agent's session. The LINZ
+// key lives there as a function secret.
 async function linzCall<T>(body: object): Promise<T> {
-  const { data: s } = await supabase.auth.getSession();
-  const res = await fetch(`${WEB_URL}/api/linz`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${s.session?.access_token ?? ""}` },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "linz_unavailable");
-  return (await res.json()) as T;
+  const { data, error } = await supabase.functions.invoke("linz", { body });
+  if (error || !data) throw new Error("linz_unavailable");
+  return data as T;
 }
 
 export const searchLinzAddresses = (query: string) => linzCall<{ addresses: LinzAddress[] }>({ action: "search", query }).then((r) => r.addresses);

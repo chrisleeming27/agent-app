@@ -48,7 +48,7 @@ async function wfs(typeName: string, params: Record<string, string>, timeoutMs =
 const lit = (s: string) => `'${s.replace(/[%_\\]/g, "").replace(/'/g, "''").replace(/[\u0000-\u001f]/g, "")}'`;
 const str = (v: unknown) => (v == null || v === "" ? null : String(v).trim() || null);
 const num = (v: unknown) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
-const ascii = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+const ascii = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 function toAddress(f: Feature): LinzAddress {
   const p = f.properties;
