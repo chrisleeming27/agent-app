@@ -18,11 +18,13 @@ export type Listing = {
   hazard_note: string | null;
   has_pending_review: boolean;
   linz_address_id: number | null;
+  lat: number | null;
+  lng: number | null;
   created_at: string;
 };
 
 export const LISTING_COLUMNS =
-  "id, address_line, suburb, city, property_type, status, vendor_name, vendor_phone, vendor_confirmed_at, qr_token, signed_off_at, hazard_note, has_pending_review, linz_address_id, created_at";
+  "id, address_line, suburb, city, property_type, status, vendor_name, vendor_phone, vendor_confirmed_at, qr_token, signed_off_at, hazard_note, has_pending_review, linz_address_id, lat, lng, created_at";
 
 export const STATUS_LABEL: Record<ListingStatus, string> = {
   draft: "Not sent yet",

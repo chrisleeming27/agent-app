@@ -256,7 +256,7 @@ function cleanLocation(v: unknown): Loc | null {
   if (!o || typeof o !== "object") return null;
   const lat = Number(o.lat), lng = Number(o.lng);
   if (!(lat > -53 && lat < -29 && lng > 165 && lng < 179.9)) return null;
-  const source = ["OpenStreetMap Nominatim", "OpenStreetMap (Photon)"].includes(String(o.source)) ? String(o.source) : "OpenStreetMap";
+  const source = ["OpenStreetMap Nominatim", "OpenStreetMap (Photon)", "LINZ NZ Addresses"].includes(String(o.source)) ? String(o.source) : "OpenStreetMap";
   return { lat, lng, label: str(o.label, 300) || "Unnamed location", precise: o.precise === true, source };
 }
 Deno.serve(async (req) => {

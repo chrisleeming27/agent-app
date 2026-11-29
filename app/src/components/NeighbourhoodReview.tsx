@@ -3,11 +3,13 @@
 // (spec: Neighbourhood section). A fresh lookup needs checking again.
 
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { SourceTag } from "@/components/SourceTag";
 import { Button } from "@/components/ui";
+import { searchLinzAddresses } from "@/lib/listings";
 import { supabase } from "@/lib/supabase";
+import type { LinzAddress } from "@/shared/linz";
 import {
   type Group,
   type Neighbourhood,
@@ -31,9 +33,14 @@ const ERRORS: Record<string, string> = {
   not_your_listing: "This listing isn't on your account.",
 };
 
-export function NeighbourhoodReview({ listingId, address }: { listingId: string; address: string }) {
+type Point = { lat: number; lng: number; label: string };
+
+export function NeighbourhoodReview({ listingId, address, linzPoint }: { listingId: string; address: string; linzPoint?: Point | null }) {
   const [row, setRow] = useState<Row | null | undefined>(undefined);
   const [query, setQuery] = useState("");
+  // An address picked from the LINZ dropdown: its exact point, no guessing.
+  const [picked, setPicked] = useState<Point | null>(null);
+  const [suggestions, setSuggestions] = useState<LinzAddress[]>([]);
   const [busy, setBusy] = useState<"lookup" | "check" | null>(null);
   const [step, setStep] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -52,16 +59,38 @@ export function NeighbourhoodReview({ listingId, address }: { listingId: string;
     load();
   }, [load]);
 
+  // LINZ address dropdown for the "Address to look up" box.
+  useEffect(() => {
+    const q = query.split(",")[0].trim();
+    if (picked || q.length < 3 || q === (row?.query ?? "").split(",")[0].trim()) {
+      setSuggestions([]);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      searchLinzAddresses(q).then((r) => live && setSuggestions(r)).catch(() => live && setSuggestions([]));
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [query, picked, row?.query]);
+
   // The address is found from this device: OpenStreetMap's public address
   // services refuse requests from our server. The server then adds school
   // zones, Metlink and nearby places, and saves.
   async function lookUp() {
     setBusy("lookup");
     setErr(null);
-    const q = query.trim() || address;
+    // A LINZ match (picked now, or from when the listing was made) is exact;
+    // only fall back to OpenStreetMap for an address typed without picking.
+    const point = picked ?? (!query.trim() || query.trim() === row?.query ? linzPoint ?? null : null);
+    const q = point?.label ?? (query.trim() || address);
     try {
       setStep("Finding the address…");
-      const loc = await findAddress(q).catch(() => undefined);
+      const loc = point
+        ? { lat: point.lat, lng: point.lng, label: point.label, precise: true, source: "LINZ NZ Addresses" }
+        : await findAddress(q).catch(() => undefined);
       if (loc === undefined) return setErr(ERRORS.geocode_failed);
       if (loc === null) return setErr(ERRORS.address_not_found);
       setStep("Looking up school zones, buses and what's nearby…");
@@ -150,11 +179,36 @@ export function NeighbourhoodReview({ listingId, address }: { listingId: string;
             <Text style={styles.editLabel}>Address to look up</Text>
             <TextInput
               value={query}
-              onChangeText={setQuery}
+              onChangeText={(t) => {
+                setPicked(null);
+                setQuery(t);
+              }}
               style={styles.input}
               accessibilityLabel="Address to look up"
+              placeholder="Start typing, then pick from the list"
               placeholderTextColor={c.inkMuted}
             />
+            {suggestions.length > 0 ? (
+              <View accessibilityRole="list" style={{ borderTopWidth: 1, borderColor: c.line }}>
+                {suggestions.map((a) => (
+                  <Pressable
+                    key={a.address_id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Use ${a.full_address}`}
+                    onPress={() => {
+                      setPicked({ lat: a.lat, lng: a.lng, label: a.full_address });
+                      setQuery(a.full_address);
+                      setSuggestions([]);
+                    }}
+                    style={{ paddingVertical: space[3], borderBottomWidth: 1, borderColor: c.line }}
+                  >
+                    <Text style={{ fontFamily: font.sansMedium, fontSize: 16, color: c.ink }}>{a.full_address}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : picked ? (
+              <Text style={styles.caption}>Matched to LINZ. Tap "Look up again" to refresh the neighbourhood.</Text>
+            ) : null}
           </>
         ) : null}
         {err ? <Text style={styles.err}>{err}</Text> : null}

@@ -239,6 +239,11 @@ export default function Review() {
         <NeighbourhoodReview
           listingId={listing.id}
           address={[listing.address_line, listing.suburb, listing.city, "New Zealand"].filter(Boolean).join(", ")}
+          linzPoint={
+            listing.lat != null && listing.lng != null && listing.linz_address_id
+              ? { lat: listing.lat, lng: listing.lng, label: [listing.address_line, listing.suburb, listing.city].filter(Boolean).join(", ") }
+              : null
+          }
         />
 
         <ListingExtras
