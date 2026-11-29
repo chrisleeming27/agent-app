@@ -100,3 +100,7 @@ textarea.input { min-height: 96px; resize: vertical; }
   .page { max-width: none; padding: 0; }
   .fact, .hazard { break-inside: avoid; }
 }
+
+.blank-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.blank-list li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
