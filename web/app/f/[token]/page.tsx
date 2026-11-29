@@ -6,7 +6,7 @@ import { anonClient } from "@/lib/supabase/anon";
 import { type Answer, QUESTION_BY_KEY, isVisible, sectionsFor, sourceLabel } from "@/lib/shared/questions";
 import type { Neighbourhood as NeighbourhoodData } from "@/lib/shared/neighbourhood";
 import { Neighbourhood } from "./Neighbourhood";
-import { PrintButton } from "./PrintButton";
+import { ExpandForPrint, PrintButton } from "./PrintButton";
 
 type Sheet = {
   address_line: string;
@@ -97,8 +97,10 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
         const qs = s.questions.filter((q) => isVisible(q, answers));
         if (qs.length === 0) return null;
         return (
-          <section key={s.id}>
-            <h2 className="section-title">{s.title}</h2>
+          <details key={s.id} className="fold section-fold" open>
+            <summary>
+              <h2 className="section-title">{s.title}</h2>
+            </summary>
             {qs.map((q) => {
               const a = answers[q.key];
               const known = a && !a.not_sure && (a.value ?? "").trim() !== "";
@@ -117,8 +119,13 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
                 </div>
               );
             })}
-            {s.id === "neighbourhood" && sheet.neighbourhood && <Neighbourhood n={sheet.neighbourhood} />}
-          </section>
+            {s.id === "neighbourhood" && sheet.neighbourhood && (
+              <Neighbourhood
+                n={sheet.neighbourhood}
+                address={[sheet.address_line, sheet.suburb, sheet.city].filter(Boolean).join(", ")}
+              />
+            )}
+          </details>
         );
       })}
 
@@ -139,6 +146,7 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
 
       <div className="no-print" style={{ marginTop: 32 }}>
         <PrintButton />
+        <ExpandForPrint />
       </div>
     </main>
   );

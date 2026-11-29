@@ -87,6 +87,23 @@ textarea.input { min-height: 96px; resize: vertical; }
 /* Neighbourhood: same hairline rows, a smaller serif head per group */
 .nb-block { margin-top: 20px; }
 .nb-title { font-size: 17px; line-height: 24px; font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+
+/* Folding sections on the web sheet: the heading is the toggle, a small
+   chevron shows the state. Hairlines stay; no boxes. */
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after {
+  content: ""; flex: none; width: 7px; height: 7px; margin-right: 4px;
+  border-right: 1.5px solid var(--ink-muted); border-bottom: 1.5px solid var(--ink-muted);
+  transform: translateY(-3px) rotate(45deg); transition: transform 0.15s ease;
+}
+.fold:not([open]) > summary::after { transform: translateY(1px) rotate(-45deg); }
+.fold > summary:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; }
+.section-fold > summary .section-title { margin-bottom: 4px; }
+.fold-count { margin-left: auto; font-family: var(--font-sans, inherit); font-size: 13px; font-weight: 500; color: var(--ink-muted); }
+.map-links { margin-top: 12px; }
+.fact-link, .flabel a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.fact-link:hover, .flabel a:hover { text-decoration-color: currentColor; }
 .nb-block .fact:last-of-type { border-bottom: 1px solid var(--line); }
 .nb-note { margin-top: 10px; }
 .nb-source { margin-top: 8px; }
@@ -99,6 +116,8 @@ textarea.input { min-height: 96px; resize: vertical; }
   .no-print { display: none !important; }
   .page { max-width: none; padding: 0; }
   .fact, .hazard { break-inside: avoid; }
+  .fold > summary::after, .fold-count { display: none; }
+  .fact-link, .flabel a { text-decoration: none; }
 }
 
 .blank-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }

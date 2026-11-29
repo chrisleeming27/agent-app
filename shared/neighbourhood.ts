@@ -38,6 +38,19 @@ export type Neighbourhood = {
   checked_at: string | null;
   matched_address?: string | null;
   query?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+};
+
+// Links for the web fact sheet. The printed PDF keeps them clickable too.
+export const links = {
+  googleMaps: (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+  appleMaps: (lat: number, lng: number, label: string) =>
+    `https://maps.apple.com/?ll=${lat},${lng}&q=${encodeURIComponent(label)}`,
+  place: (name: string, lat: number, lng: number) =>
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} near ${lat},${lng}`)}`,
+  metlinkStop: (code: string) => `https://www.metlink.org.nz/stop/${encodeURIComponent(code)}`,
+  school: (id: number) => `https://www.educationcounts.govt.nz/find-school/school?school=${id}`,
 };
 
 export const STALE_DAYS = 183;
