@@ -5,6 +5,7 @@ import { LogoMark } from "@/components/LogoMark";
 import { anonClient } from "@/lib/supabase/anon";
 import { type Answer, QUESTION_BY_KEY, isVisible, sectionsFor, sourceLabel } from "@/lib/shared/questions";
 import { AERIAL_CREDIT, type LinzData, aerialUrl, linzRows } from "@/lib/shared/linz";
+import { SAMPLE_PROVIDERS, type Provider } from "@/lib/providers";
 import { Gallery, type GalleryImage } from "./Gallery";
 import type { Neighbourhood as NeighbourhoodData } from "@/lib/shared/neighbourhood";
 import { Neighbourhood } from "./Neighbourhood";
@@ -228,6 +229,22 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
       )}
 
       <Gallery title="Floor plans and site plans" images={plans} kind="plans" />
+
+      <details className="fold section-fold" open>
+        <summary>
+          <h2 className="section-title">Next steps for buyers</h2>
+        </summary>
+        <p className="small muted" style={{ marginTop: 4 }}>
+          Before you make an offer, get your own building inspection and talk to a property lawyer.
+          {sheet.hazard_note ? " The agent has disclosed something about this property above, so an inspection matters even more." : ""}{" "}
+          You can choose anyone you like; these are suggestions, not endorsed by the vendor.
+        </p>
+        <ProviderList title="Building inspectors" items={SAMPLE_PROVIDERS.filter((p) => p.kind === "inspector")} />
+        <ProviderList title="Property lawyers" items={SAMPLE_PROVIDERS.filter((p) => p.kind === "lawyer")} />
+        <p className="small muted" style={{ marginTop: 12 }}>
+          Sample listings: these firms are made up to show how this section will look.
+        </p>
+      </details>
       </div>
 
       <hr className="rule" style={{ marginTop: 32 }} />
@@ -252,5 +269,29 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
         <PrintButton />
       </div>
     </main>
+  );
+}
+
+function ProviderList({ title, items }: { title: string; items: Provider[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div style={{ marginTop: 16 }}>
+      <h3 className="provider-group">{title}</h3>
+      {items.map((p) => (
+        <div className="fact provider" key={p.name}>
+          <span className="flabel">
+            <strong className="provider-name">{p.name}</strong>
+            <span className="small muted">{p.blurb} · {p.area}</span>
+            {p.partner && <span className="small muted">Know My Home is paid a referral fee if you use them.</span>}
+          </span>
+          <span className="fvalue">
+            <a className="btn btn-secondary provider-btn" href={p.website} target="_blank" rel="noopener noreferrer">
+              Website
+            </a>
+            {p.sample && <span className="tag"><i />Sample</span>}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }

@@ -169,3 +169,9 @@ textarea.input { min-height: 96px; resize: vertical; }
   .screen-only { display: none !important; }
   .qr svg { width: 150px; height: 150px; }
 }
+
+/* Next steps for buyers (CHR-54) */
+.provider-group { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.provider .flabel { display: flex; flex-direction: column; gap: 2px; }
+.provider-name { color: var(--ink, #1c2420); font-weight: 600; }
+.provider-btn { padding: 8px 14px; min-height: 44px; display: inline-flex; align-items: center; width: auto; }
