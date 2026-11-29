@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LogoMark } from "@/components/Logo";
 import { Body, Button, Heading, TextLink } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { LISTING_COLUMNS, type Listing, STATUS_LABEL } from "@/lib/listings";
+import { LISTING_COLUMNS, type Listing, statusLabel } from "@/lib/listings";
 import { supabase } from "@/lib/supabase";
 import { color, font, space } from "@/theme/tokens";
 
@@ -75,7 +75,7 @@ export default function Listings() {
             <Pressable
               key={l.id}
               accessibilityRole="button"
-              accessibilityLabel={`${l.address_line}, ${STATUS_LABEL[l.status]}`}
+              accessibilityLabel={`${l.address_line}, ${statusLabel(l)}`}
               onPress={() => router.push({ pathname: "/listing/[id]", params: { id: l.id } })}
               style={({ pressed }) => [styles.row, i === 0 && styles.firstRow, pressed && { backgroundColor: c.surfaceRaised }]}
             >
@@ -83,8 +83,8 @@ export default function Listings() {
                 <Text style={styles.address}>{l.address_line}</Text>
                 <Text style={styles.suburb}>{[l.suburb, l.city].filter(Boolean).join(", ")}</Text>
               </View>
-              <Text style={[styles.status, l.status === "ready_to_review" && { color: c.brand, fontFamily: font.sansSemiBold }]}>
-                {STATUS_LABEL[l.status]}
+              <Text style={[styles.status, (l.status === "ready_to_review" || l.has_pending_review) && { color: c.brand, fontFamily: font.sansSemiBold }]}>
+                {statusLabel(l)}
               </Text>
             </Pressable>
           ))}

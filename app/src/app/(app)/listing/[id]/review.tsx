@@ -15,7 +15,7 @@ import { Chips } from "@/components/Chips";
 import { Screen, TopBar } from "@/components/Screen";
 import { SourceTag } from "@/components/SourceTag";
 import { Body, Button, Field, Heading } from "@/components/ui";
-import { LISTING_COLUMNS, type Listing } from "@/lib/listings";
+import { type Amendment, LISTING_COLUMNS, type Listing } from "@/lib/listings";
 import { supabase } from "@/lib/supabase";
 import {
   type Answer,
@@ -33,7 +33,8 @@ type Answers = Record<string, Answer | undefined>;
 export default function Review() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [listing, setListing] = useState<Listing | null>(null);
-  const [answers, setAnswers] = useState<Answers>({});
+  const [liveAnswers, setAnswers] = useState<Answers>({});
+  const [amendments, setAmendments] = useState<Amendment[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [hazardNote, setHazardNote] = useState("");
   const [confirmSignOff, setConfirmSignOff] = useState(false);
@@ -41,14 +42,16 @@ export default function Review() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [{ data: l }, { data: facts }] = await Promise.all([
+    const [{ data: l }, { data: facts }, { data: am }] = await Promise.all([
       supabase.from("listings").select(LISTING_COLUMNS).eq("id", id).single(),
       supabase.from("facts").select("field_key, value, not_sure, not_sure_confirmed, source, confirmed_by_agent").eq("listing_id", id),
+      supabase.from("fact_amendments").select("id, field_key, old_value, old_not_sure, value, not_sure").eq("listing_id", id).eq("status", "pending"),
     ]);
     const lst = l as Listing;
     setListing(lst);
     setHazardNote((prev) => prev || lst?.hazard_note || "");
     setAnswers(Object.fromEntries(((facts ?? []) as Answer[]).map((f) => [f.field_key, f])));
+    setAmendments((am ?? []) as Amendment[]);
   }, [id]);
 
   useFocusEffect(
@@ -57,6 +60,22 @@ export default function Review() {
     }, [load])
   );
 
+  const published = listing?.status === "published";
+  // A vendor change after sign-off: show it on its row, and judge risks and gaps
+  // on the answers as they'd be once approved.
+  const update = published && amendments.length > 0;
+  const amendmentFor = useMemo(() => Object.fromEntries(amendments.map((m) => [m.field_key, m])), [amendments]);
+  const answers = useMemo<Answers>(() => {
+    const merged: Answers = { ...liveAnswers };
+    for (const m of amendments) {
+      merged[m.field_key] = {
+        ...(liveAnswers[m.field_key] ?? { field_key: m.field_key, source: "vendor", confirmed_by_agent: false }),
+        value: m.value == null ? null : String(m.value),
+        not_sure: m.not_sure,
+      } as Answer;
+    }
+    return merged;
+  }, [liveAnswers, amendments]);
   const sections = useMemo(() => sectionsFor(listing?.property_type), [listing?.property_type]);
   const prompts = useMemo(() => riskPrompts(answers), [answers]);
   const followUps = sections
@@ -69,7 +88,6 @@ export default function Review() {
       // flagged too, so it can't reach buyers as a bare "Yes".
       return missing && (q.significant || !!q.showIf);
     });
-  const published = listing?.status === "published";
 
   function startSignOff() {
     if (prompts.length > 0 && !hazardNote.trim()) {
@@ -108,7 +126,7 @@ export default function Review() {
       <TopBar title="Review & sign off" />
       <Screen
         bottom={
-          published ? null : (
+          published && !update ? null : (
             <View style={{ flex: 1 }}>
               {error ? (
                 <Text style={{ fontFamily: font.sansMedium, fontSize: 14, lineHeight: 20, color: c.signal, marginBottom: space[3] }} accessibilityRole="alert">
@@ -122,12 +140,12 @@ export default function Review() {
                 <Button label="Not yet" variant="secondary" onPress={() => setConfirmSignOff(false)} />
               </View>
               <View style={{ flex: 2 }}>
-                <Button label="Yes, sign off" onPress={signOff} busy={busy} />
+                <Button label={update ? "Yes, approve and sign off" : "Yes, sign off"} onPress={signOff} busy={busy} />
               </View>
             </>
           ) : (
             <View style={{ flex: 1 }}>
-              <Button label="Sign off & publish" onPress={startSignOff} />
+              <Button label={update ? "Approve changes & sign off" : "Sign off & publish"} onPress={startSignOff} />
             </View>
           )}
               </View>
@@ -149,7 +167,18 @@ export default function Review() {
             <Text style={styles.hazardCaption}>Rule 10.7 prompt</Text>
           </View>
         ))}
-        {prompts.length > 0 && !published ? (
+        {update ? (
+          <View style={styles.followUp}>
+            <Text style={styles.followUpText}>
+              {listing.vendor_name ?? "The vendor"} changed {amendments.length}{" "}
+              {amendments.length === 1 ? "answer" : "answers"} after you signed off. Buyers still see the version you
+              approved, with a note that an update is pending. Check each change below, decline any you don't accept,
+              then sign off again.
+            </Text>
+          </View>
+        ) : null}
+
+        {prompts.length > 0 && (!published || update) ? (
           <View style={{ marginTop: space[4] }}>
             <Field
               label="Disclosure for buyers"
@@ -163,7 +192,7 @@ export default function Review() {
           </View>
         ) : null}
 
-        {followUps.length > 0 && !published ? (
+        {followUps.length > 0 && (!published || update) ? (
           <View style={styles.followUp}>
             <Text style={styles.followUpText}>
               {followUps.length} important {followUps.length === 1 ? "answer is" : "answers are"} unknown:{" "}
@@ -185,7 +214,8 @@ export default function Review() {
                   // re-mount after a reload so the editor starts from the saved answer
                   key={`${q.key}:${answers[q.key]?.source}:${answers[q.key]?.value}:${answers[q.key]?.not_sure}`}
                   q={q}
-                  answer={answers[q.key]}
+                  answer={liveAnswers[q.key]}
+                  amendment={amendmentFor[q.key]}
                   last={i === qs.length - 1}
                   open={editing === q.key}
                   readOnly={published}
@@ -201,7 +231,7 @@ export default function Review() {
           );
         })}
 
-        {confirmSignOff && !published ? (
+        {confirmSignOff && (!published || update) ? (
           <Body style={{ marginTop: space[5], color: c.ink }}>
             Signing off publishes this fact sheet under your name. Buyers will see every answer above, labelled with its
             source.
@@ -215,6 +245,7 @@ export default function Review() {
 function FactRow(props: {
   q: Question;
   answer: Answer | undefined;
+  amendment?: Amendment;
   last: boolean;
   open: boolean;
   readOnly: boolean;
@@ -278,6 +309,8 @@ function FactRow(props: {
         </View>
       </Pressable>
 
+      {props.amendment ? <AmendmentNote amendment={props.amendment} onDone={props.onSaved} /> : null}
+
       {open && !readOnly ? (
         <View style={styles.editor}>
           {known && !answer!.confirmed_by_agent && answer!.source === "vendor" ? (
@@ -326,7 +359,57 @@ function FactRow(props: {
   );
 }
 
+function AmendmentNote({ amendment, onDone }: { amendment: Amendment; onDone: () => void }) {
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const show = (v: unknown, unsure: boolean | null) => (unsure ? "Not sure" : v == null || v === "" ? "Not answered" : String(v));
+
+  async function decline() {
+    if (!reason.trim()) return setErr('Add a short reason, like "vendor confirmed by phone it was a mistake".');
+    setBusy(true);
+    const { error } = await supabase.rpc("agent_decline_amendment", { p_amendment_id: amendment.id, p_reason: reason });
+    setBusy(false);
+    if (error) return setErr("That didn't save. Try again.");
+    onDone();
+  }
+
+  return (
+    <View style={styles.amend}>
+      <Text style={styles.amendTitle}>Vendor changed this after sign-off</Text>
+      <Text style={styles.amendText}>
+        Now: <Text style={{ fontFamily: font.sansSemiBold }}>{show(amendment.value, amendment.not_sure)}</Text>
+      </Text>
+      <Text style={styles.amendText}>Was: {show(amendment.old_value, amendment.old_not_sure)}</Text>
+      <Text style={styles.editHint}>Signing off approves it. Both versions stay in the audit trail.</Text>
+      {declining ? (
+        <View style={{ gap: space[3], marginTop: space[2] }}>
+          <TextInput
+            value={reason}
+            onChangeText={setReason}
+            style={styles.input}
+            placeholder="Why you're declining it"
+            placeholderTextColor={c.inkMuted}
+            accessibilityLabel="Reason for declining the change"
+          />
+          {err ? <Text style={styles.err}>{err}</Text> : null}
+          <Button label="Decline this change" variant="secondary" onPress={decline} busy={busy} />
+        </View>
+      ) : (
+        <Pressable accessibilityRole="button" onPress={() => setDeclining(true)} hitSlop={8} style={{ marginTop: space[2] }}>
+          <Text style={styles.amendLink}>Decline this change</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  amend: { marginBottom: space[4], paddingLeft: space[3], borderLeftWidth: 3, borderLeftColor: c.link, gap: 4 },
+  amendTitle: { fontFamily: font.sansSemiBold, fontSize: 14, color: c.ink },
+  amendText: { fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: c.ink },
+  amendLink: { fontFamily: font.sansMedium, fontSize: 14, color: c.link, textDecorationLine: "underline" },
   sectionTitle: { fontFamily: font.serif, fontSize: 22, lineHeight: 28, color: c.ink, marginTop: space[6], marginBottom: space[1] },
   row: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
   rowMain: { flexDirection: "row", justifyContent: "space-between", gap: space[4], paddingVertical: space[4] },

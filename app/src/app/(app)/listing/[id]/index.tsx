@@ -10,7 +10,7 @@ import { Body, Button, Heading, TextLink } from "@/components/ui";
 import {
   LISTING_COLUMNS,
   type Listing,
-  STATUS_LABEL,
+  statusLabel,
   factSheetUrl,
   questionnaireUrl,
   shareText,
@@ -104,6 +104,7 @@ export default function ListingDetail() {
 
   const published = listing.status === "published";
   const submitted = !!listing.vendor_confirmed_at;
+  const update = published && listing.has_pending_review;
 
   return (
     <View style={{ flex: 1 }}>
@@ -111,7 +112,7 @@ export default function ListingDetail() {
       <Screen>
         <Heading style={{ marginBottom: space[1] }}>{listing.address_line}</Heading>
         <Body style={{ fontSize: 14 }}>{[listing.suburb, listing.city].filter(Boolean).join(", ")}</Body>
-        <Text style={styles.status}>{STATUS_LABEL[listing.status]}</Text>
+        <Text style={styles.status}>{statusLabel(listing)}</Text>
 
         {/* Step 1 */}
         <View style={styles.step}>
@@ -145,13 +146,15 @@ export default function ListingDetail() {
         <View style={styles.step}>
           <Text style={styles.stepTitle}>2. Review and sign off</Text>
           <Body style={styles.stepBody}>
-            {published
+            {update
+              ? `${listing.vendor_name ?? "The vendor"} changed some answers after you signed off. Buyers still see the version you approved, with a note that an update is pending. Check the changes and sign off again.`
+              : published
               ? "Signed off. Buyers see this version."
               : "Check each answer, fix anything that's wrong, and sign off. Nothing is shown to buyers until you do."}
           </Body>
           <Button
-            label={published ? "View the answers" : "Review answers"}
-            variant={submitted && !published ? "primary" : "secondary"}
+            label={update ? "Review the vendor's changes" : published ? "View the answers" : "Review answers"}
+            variant={update || (submitted && !published) ? "primary" : "secondary"}
             onPress={() => router.push({ pathname: "/listing/[id]/review", params: { id: listing.id } })}
           />
         </View>

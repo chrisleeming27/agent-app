@@ -22,6 +22,7 @@ type Listing = {
   agent_name: string;
   agency_name: string | null;
   answers: Answer[];
+  pending_count?: number;
 };
 
 type Answers = Record<string, Answer | undefined>;
@@ -47,7 +48,9 @@ export function Questionnaire({ token }: { token: string }) {
   }, [supabase, token]);
 
   const sections = useMemo(() => sectionsFor(listing?.property_type), [listing?.property_type]);
-  const locked = listing?.status === "published";
+  // After sign-off the vendor can still change answers; changes go to the agent
+  // to approve, and buyers keep seeing the approved version meanwhile.
+  const afterSignOff = listing?.status === "published";
 
   const set = useCallback((key: string, patch: Partial<Answer>) => {
     setAnswers((prev) => ({
@@ -107,7 +110,7 @@ export function Questionnaire({ token }: { token: string }) {
   async function next() {
     setSaveError(null);
     setConfirmingUnsure(null);
-    if (step >= 0 && step < sections.length && !locked) {
+    if (step >= 0 && step < sections.length) {
       const problem = validateSection(step);
       if (problem) {
         setSaveError(problem);
@@ -186,7 +189,13 @@ export function Questionnaire({ token }: { token: string }) {
             &ldquo;Not sure&rdquo; is a fine answer to anything. Please don&apos;t guess. Your progress saves as you go,
             so you can come back to this link later.
           </p>
-          {locked && <p className="notice">Your agent has already signed off these answers. You can read them, but contact your agent to change anything.</p>}
+          {afterSignOff && (
+            <p className="notice">
+              Your agent has already signed off these answers. You can still change one if something&apos;s wrong or
+              has changed. {listing.agent_name} will check your change before buyers see it.
+              {listing.pending_count ? ` You have ${listing.pending_count} ${listing.pending_count === 1 ? "change" : "changes"} waiting for them.` : ""}
+            </p>
+          )}
         </div>
         <div className="bar no-print">
           <div className="bar-inner">
@@ -206,8 +215,10 @@ export function Questionnaire({ token }: { token: string }) {
         <LogoMark size={32} />
         <h1>Thanks, that&apos;s everything</h1>
         <p className="muted">
-          Your answers are with {listing.agent_name}. They&apos;ll check them against the public record before anything
-          is shared with buyers. You can open this link again if you remember something.
+          {afterSignOff
+            ? `Any changes you made are with ${listing.agent_name} to check. Buyers keep seeing the approved fact sheet until they do.`
+            : `Your answers are with ${listing.agent_name}. They'll check them against the public record before anything is shared with buyers.`}{" "}
+          You can open this link again if you remember something.
         </p>
       </main>
     );
@@ -226,14 +237,14 @@ export function Questionnaire({ token }: { token: string }) {
         <div className="stack">
           <p className="small muted">{address}</p>
           <h1>Check and send to your agent</h1>
-          {locked && (
+          {afterSignOff && (
             <p className="notice" role="status">
-              Your agent has already signed off this fact sheet, so it can&apos;t be sent again. To change an answer,
-              contact your agent.
+              Your agent has already signed off this fact sheet. Any answers you changed will go to them to check, and
+              buyers keep seeing the approved version until they do.
             </p>
           )}
           {unsure.length > 0 && <p className="muted">You marked {unsure.length} as not sure. Your agent will follow those up.</p>}
-          {blank.length > 0 && (
+          {blank.length > 0 && !afterSignOff && (
             <div className="stack" style={{ gap: 8 }}>
               <p className="muted">
                 {blank.length === 1 ? "This question is" : `These ${blank.length} questions are`} still blank. Tap one
@@ -261,8 +272,8 @@ export function Questionnaire({ token }: { token: string }) {
         <div className="bar no-print">
           <div className="bar-inner">
             <button className="btn btn-secondary" onClick={() => setStep((s) => s - 1)}>Back</button>
-            <button className="btn btn-primary" disabled={saving || locked} onClick={() => submit(blank.map((b) => b.q))}>
-              {locked ? "Already signed off" : saving ? "Sending…" : "Send to my agent"}
+            <button className="btn btn-primary" disabled={saving} onClick={() => submit(afterSignOff ? [] : blank.map((b) => b.q))}>
+              {saving ? "Sending…" : afterSignOff ? "Send my changes" : "Send to my agent"}
             </button>
           </div>
         </div>
@@ -298,7 +309,6 @@ export function Questionnaire({ token }: { token: string }) {
               key={q.key}
               q={q}
               answer={answers[q.key]}
-              disabled={locked}
               onValue={(value) => set(q.key, { value, not_sure: false, not_sure_confirmed: false })}
               onUnsure={() => chooseUnsure(q)}
               confirming={confirmingUnsure === q.key}
@@ -327,7 +337,7 @@ export function Questionnaire({ token }: { token: string }) {
 function QuestionField(props: {
   q: Question;
   answer: Answer | undefined;
-  disabled: boolean;
+  disabled?: boolean;
   onValue: (v: string) => void;
   onUnsure: () => void;
   confirming: boolean;

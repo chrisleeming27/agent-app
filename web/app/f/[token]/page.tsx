@@ -13,6 +13,7 @@ type Sheet = {
   property_type: string | null;
   linz_title_ref: string | null;
   last_confirmed_at: string | null;
+  has_pending_review?: boolean;
   hazard_note: string | null;
   agent_name: string;
   agent_licence: string | null;
@@ -66,6 +67,12 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
           {sheet.agent_licence ? ` (licence ${sheet.agent_licence})` : ""}
           {confirmed ? `. Last confirmed ${confirmed}.` : "."}
         </p>
+        {sheet.has_pending_review && (
+          <p className="notice" role="note">
+            The vendor has sent an update that the agent hasn&apos;t checked yet. The facts below are the last version
+            the agent confirmed{confirmed ? `, on ${confirmed}` : ""}. Ask the agent if anything has changed.
+          </p>
+        )}
       </div>
 
       {sheet.hazard_note && (

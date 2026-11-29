@@ -16,17 +16,31 @@ export type Listing = {
   qr_token: string | null;
   signed_off_at: string | null;
   hazard_note: string | null;
+  has_pending_review: boolean;
   created_at: string;
 };
 
 export const LISTING_COLUMNS =
-  "id, address_line, suburb, city, property_type, status, vendor_name, vendor_phone, vendor_confirmed_at, qr_token, signed_off_at, hazard_note, created_at";
+  "id, address_line, suburb, city, property_type, status, vendor_name, vendor_phone, vendor_confirmed_at, qr_token, signed_off_at, hazard_note, has_pending_review, created_at";
 
 export const STATUS_LABEL: Record<ListingStatus, string> = {
   draft: "Not sent yet",
   sent_to_vendor: "With the vendor",
   ready_to_review: "Ready to review",
   published: "Signed off",
+};
+
+/** The status to show an agent: a vendor update after sign-off needs their attention. */
+export const statusLabel = (l: Pick<Listing, "status" | "has_pending_review">) =>
+  l.status === "published" && l.has_pending_review ? "Vendor update to review" : STATUS_LABEL[l.status];
+
+export type Amendment = {
+  id: string;
+  field_key: string;
+  old_value: unknown;
+  old_not_sure: boolean | null;
+  value: unknown;
+  not_sure: boolean;
 };
 
 export const PROPERTY_TYPES: { value: string; label: string }[] = [
