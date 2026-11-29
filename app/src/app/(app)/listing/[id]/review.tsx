@@ -13,6 +13,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Chips } from "@/components/Chips";
 import { Screen, TopBar } from "@/components/Screen";
+import { ListingExtras } from "@/components/ListingExtras";
 import { SourceTag } from "@/components/SourceTag";
 import { Body, Button, Field, Heading } from "@/components/ui";
 import { type Amendment, LISTING_COLUMNS, type Listing } from "@/lib/listings";
@@ -230,6 +231,13 @@ export default function Review() {
             </View>
           );
         })}
+
+        <ListingExtras
+          listingId={listing.id}
+          addressId={listing.linz_address_id}
+          propertyType={listing.property_type}
+          yearBuilt={answers.year_built?.value ?? null}
+        />
 
         {confirmSignOff && (!published || update) ? (
           <Body style={{ marginTop: space[5], color: c.ink }}>

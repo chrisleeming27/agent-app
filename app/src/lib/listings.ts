@@ -17,11 +17,12 @@ export type Listing = {
   signed_off_at: string | null;
   hazard_note: string | null;
   has_pending_review: boolean;
+  linz_address_id: number | null;
   created_at: string;
 };
 
 export const LISTING_COLUMNS =
-  "id, address_line, suburb, city, property_type, status, vendor_name, vendor_phone, vendor_confirmed_at, qr_token, signed_off_at, hazard_note, has_pending_review, created_at";
+  "id, address_line, suburb, city, property_type, status, vendor_name, vendor_phone, vendor_confirmed_at, qr_token, signed_off_at, hazard_note, has_pending_review, linz_address_id, created_at";
 
 export const STATUS_LABEL: Record<ListingStatus, string> = {
   draft: "Not sent yet",
@@ -76,4 +77,34 @@ export async function shareText(message: string): Promise<"shared" | "copied"> {
   }
   await Clipboard.setStringAsync(message);
   return "copied";
+}
+
+// ---------------------------------------------------------------- LINZ (CHR-37, CHR-46)
+import type { LinzAddress, LinzData } from "@/shared/linz";
+import { supabase } from "./supabase";
+
+async function linzCall<T>(body: object): Promise<T> {
+  const { data: s } = await supabase.auth.getSession();
+  const res = await fetch(`${WEB_URL}/api/linz`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${s.session?.access_token ?? ""}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "linz_unavailable");
+  return (await res.json()) as T;
+}
+
+export const searchLinzAddresses = (query: string) => linzCall<{ addresses: LinzAddress[] }>({ action: "search", query }).then((r) => r.addresses);
+
+/** Fetches what LINZ holds for the address and saves it against the listing. */
+export async function fetchAndSaveLinz(listingId: string, addressId: number): Promise<LinzData> {
+  const { data } = await linzCall<{ data: LinzData }>({ action: "lookup", address_id: addressId });
+  const { error } = await supabase.rpc("agent_save_linz", {
+    p_listing_id: listingId,
+    p_address_id: addressId,
+    p_data: data,
+    p_title_ref: data.titles[0]?.title_no ?? "",
+  });
+  if (error) throw new Error("save_failed");
+  return data;
 }

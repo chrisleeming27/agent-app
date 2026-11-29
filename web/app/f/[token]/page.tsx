@@ -4,6 +4,8 @@ import QRCode from "qrcode";
 import { LogoMark } from "@/components/LogoMark";
 import { anonClient } from "@/lib/supabase/anon";
 import { type Answer, QUESTION_BY_KEY, isVisible, sectionsFor, sourceLabel } from "@/lib/shared/questions";
+import { type LinzData, linzRows } from "@/lib/shared/linz";
+import { Gallery, type GalleryImage } from "./Gallery";
 import { PrintButton } from "./PrintButton";
 
 type Sheet = {
@@ -19,6 +21,8 @@ type Sheet = {
   agent_licence: string | null;
   agency_name: string | null;
   facts: Answer[];
+  linz?: { data: LinzData; fetched_at: string } | null;
+  images?: { id: string; doc_type: string; path: string; thumb_path: string | null; mime_type: string; name: string }[];
 };
 
 export const metadata = { title: "Property fact sheet · Know My Home" };
@@ -39,6 +43,26 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
       </main>
     );
   }
+
+  // Only photos and plans the agent published are readable by buyers; sign them for an hour.
+  const anon = anonClient();
+  const signed = async (path: string) => (await anon.storage.from("listing-documents").createSignedUrl(path, 3600)).data?.signedUrl ?? "";
+  const toGallery = async (kind: string): Promise<GalleryImage[]> =>
+    (
+      await Promise.all(
+        (sheet.images ?? [])
+          .filter((i) => i.doc_type === kind)
+          .map(async (i) => ({
+            id: i.id,
+            name: i.name,
+            full: await signed(i.path),
+            thumb: i.mime_type === "application/pdf" ? "" : await signed(i.thumb_path ?? i.path),
+          }))
+      )
+    ).filter((i) => i.full);
+  const photos = await toGallery("photo");
+  const plans = await toGallery("plans");
+  const publicRows = sheet.linz ? linzRows(sheet.linz.data).filter((r) => !r.agentOnly) : [];
 
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
@@ -84,17 +108,35 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
         </div>
       )}
 
-      {sheet.linz_title_ref && (
-        <>
-          <h2 className="section-title">Title</h2>
-          <div className="fact">
-            <span className="flabel">Title reference</span>
-            <span className="fvalue">
-              <strong>{sheet.linz_title_ref}</strong>
-              <span className="tag record"><i />Public record</span>
-            </span>
-          </div>
-        </>
+      <Gallery title="Photos" images={photos} kind="photo" />
+
+      {publicRows.length > 0 ? (
+        <section>
+          <h2 className="section-title">Title and land</h2>
+          {publicRows.map((r) => (
+            <div className="fact" key={r.key}>
+              <span className="flabel">{r.label}</span>
+              <span className="fvalue">
+                <strong>{r.value}</strong>
+                {r.note && <span className="small muted">{r.note}</span>}
+                <span className="tag record"><i />Public record</span>
+              </span>
+            </div>
+          ))}
+        </section>
+      ) : (
+        sheet.linz_title_ref && (
+          <>
+            <h2 className="section-title">Title</h2>
+            <div className="fact">
+              <span className="flabel">Title reference</span>
+              <span className="fvalue">
+                <strong>{sheet.linz_title_ref}</strong>
+                <span className="tag record"><i />Public record</span>
+              </span>
+            </div>
+          </>
+        )
       )}
 
       {sections.map((s) => {
@@ -124,6 +166,8 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
           </section>
         );
       })}
+
+      <Gallery title="Floor plans and site plans" images={plans} kind="plans" />
 
       <hr className="rule" style={{ marginTop: 32 }} />
       <div className="qr">

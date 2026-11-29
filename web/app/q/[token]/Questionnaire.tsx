@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { LogoMark } from "@/components/LogoMark";
+import { Documents } from "./Documents";
 import { anonClient, friendlyError } from "@/lib/supabase/anon";
 import {
   type Answer,
@@ -48,6 +49,10 @@ export function Questionnaire({ token }: { token: string }) {
   }, [supabase, token]);
 
   const sections = useMemo(() => sectionsFor(listing?.property_type), [listing?.property_type]);
+  // Steps: -1 intro, 0..n-1 question sections, then photos & documents, then confirm, then done.
+  const DOCS = sections.length;
+  const CONFIRM = sections.length + 1;
+  const totalSteps = sections.length + 1;
   // After sign-off the vendor can still change answers; changes go to the agent
   // to approve, and buyers keep seeing the approved version meanwhile.
   const afterSignOff = listing?.status === "published";
@@ -147,7 +152,7 @@ export function Questionnaire({ token }: { token: string }) {
     const { error } = await supabase.rpc("vendor_submit", { p_token: token });
     setSaving(false);
     if (error) return setSaveError(friendlyError(error.message));
-    setStep(sections.length + 1);
+    setStep(CONFIRM + 1);
     window.scrollTo({ top: 0 });
   }
 
@@ -209,7 +214,7 @@ export function Questionnaire({ token }: { token: string }) {
   }
 
   // ------------------------------------------------------------ done
-  if (step > sections.length) {
+  if (step > CONFIRM) {
     return (
       <main className="page stack">
         <LogoMark size={32} />
@@ -224,8 +229,31 @@ export function Questionnaire({ token }: { token: string }) {
     );
   }
 
+  // ------------------------------------------------------------ photos & documents
+  if (step === DOCS) {
+    return (
+      <main className="page">
+        <div className="small muted" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <span>Step {DOCS + 1} of {totalSteps} · Photos and documents</span>
+          <span>{listing.address_line}</span>
+        </div>
+        <div className="progress" aria-hidden="true">
+          <div style={{ width: `${((DOCS + 1) / (totalSteps + 1)) * 100}%` }} />
+        </div>
+        <h1 style={{ marginTop: 20 }}>Photos and documents</h1>
+        <Documents supabase={supabase} token={token} afterSignOff={afterSignOff} />
+        <div className="bar no-print">
+          <div className="bar-inner">
+            <button className="btn btn-secondary" onClick={() => setStep((s) => s - 1)}>Back</button>
+            <button className="btn btn-primary" onClick={next}>Continue</button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   // ------------------------------------------------------------ confirm
-  if (step === sections.length) {
+  if (step === CONFIRM) {
     const unsure = sections.flatMap((s) => s.questions).filter((q) => answers[q.key]?.not_sure);
     const blank = sections.flatMap((sec, si) =>
       sec.questions
@@ -291,12 +319,12 @@ export function Questionnaire({ token }: { token: string }) {
             onClick={() => { setStep(-1); window.scrollTo({ top: 0 }); }} style={{ lineHeight: 0 }}>
             <LogoMark size={22} />
           </button>
-          Step {step + 1} of {sections.length} · {section.title}
+          Step {step + 1} of {totalSteps} · {section.title}
         </span>
         <span>{listing.address_line}</span>
       </div>
       <div className="progress" aria-hidden="true">
-        <div style={{ width: `${((step + 1) / (sections.length + 1)) * 100}%` }} />
+        <div style={{ width: `${((step + 1) / (totalSteps + 1)) * 100}%` }} />
       </div>
       <h1 style={{ marginTop: 20 }}>{section.title}</h1>
       {section.intro && <p className="small muted" style={{ marginTop: 8 }}>{section.intro}</p>}
