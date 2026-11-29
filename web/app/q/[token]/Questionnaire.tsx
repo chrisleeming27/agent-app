@@ -226,6 +226,12 @@ export function Questionnaire({ token }: { token: string }) {
         <div className="stack">
           <p className="small muted">{address}</p>
           <h1>Check and send to your agent</h1>
+          {locked && (
+            <p className="notice" role="status">
+              Your agent has already signed off this fact sheet, so it can&apos;t be sent again. To change an answer,
+              contact your agent.
+            </p>
+          )}
           {unsure.length > 0 && <p className="muted">You marked {unsure.length} as not sure. Your agent will follow those up.</p>}
           {blank.length > 0 && (
             <div className="stack" style={{ gap: 8 }}>
@@ -256,7 +262,7 @@ export function Questionnaire({ token }: { token: string }) {
           <div className="bar-inner">
             <button className="btn btn-secondary" onClick={() => setStep((s) => s - 1)}>Back</button>
             <button className="btn btn-primary" disabled={saving || locked} onClick={() => submit(blank.map((b) => b.q))}>
-              {saving ? "Sending…" : "Send to my agent"}
+              {locked ? "Already signed off" : saving ? "Sending…" : "Send to my agent"}
             </button>
           </div>
         </div>
