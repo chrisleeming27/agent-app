@@ -12,6 +12,8 @@ import {
   type Group,
   type Neighbourhood,
   distance,
+  findAddress,
+  findPlaces,
   isStale,
   nzDate,
   routeLine,
@@ -30,10 +32,11 @@ const ERRORS: Record<string, string> = {
   not_your_listing: "This listing isn't on your account.",
 };
 
-export function NeighbourhoodReview({ listingId }: { listingId: string }) {
+export function NeighbourhoodReview({ listingId, address }: { listingId: string; address: string }) {
   const [row, setRow] = useState<Row | null | undefined>(undefined);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<"lookup" | "check" | null>(null);
+  const [step, setStep] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -50,24 +53,39 @@ export function NeighbourhoodReview({ listingId }: { listingId: string }) {
     load();
   }, [load]);
 
+  // The address and nearby places are looked up from this device: OpenStreetMap's
+  // public services refuse requests from our server. The server adds school
+  // zones and Metlink, then saves.
   async function lookUp() {
     setBusy("lookup");
     setErr(null);
-    const { error } = await supabase.functions.invoke("neighbourhood", {
-      body: { listing_id: listingId, query: query.trim() || undefined },
-    });
-    setBusy(null);
-    if (error) {
-      let code = "";
-      try {
-        code = (await (error as { context?: Response }).context?.json())?.error ?? "";
-      } catch {
-        /* not JSON */
+    const q = query.trim() || address;
+    try {
+      setStep("Finding the address…");
+      const loc = await findAddress(q).catch(() => undefined);
+      if (loc === undefined) return setErr(ERRORS.geocode_failed);
+      if (loc === null) return setErr(ERRORS.address_not_found);
+      setStep("Looking up shops, parks and services nearby…");
+      const places = await findPlaces(loc.lat, loc.lng);
+      setStep("Adding school zones and buses…");
+      const { error } = await supabase.functions.invoke("neighbourhood", {
+        body: { listing_id: listingId, query: q, location: loc, places },
+      });
+      if (error) {
+        let code = "";
+        try {
+          code = (await (error as { context?: Response }).context?.json())?.error ?? "";
+        } catch {
+          /* not JSON */
+        }
+        return setErr(ERRORS[code] ?? "The lookup didn't finish. Check your connection and try again.");
       }
-      setErr(ERRORS[code] ?? "The lookup didn't finish. Check your connection and try again.");
-      return;
+      if (!query.trim()) setQuery(q);
+      load();
+    } finally {
+      setBusy(null);
+      setStep(null);
     }
-    load();
   }
 
   async function check() {
@@ -143,7 +161,9 @@ export function NeighbourhoodReview({ listingId }: { listingId: string }) {
           </>
         ) : null}
         {err ? <Text style={styles.err}>{err}</Text> : null}
-        {busy === "lookup" ? <Text style={styles.caption}>Looking up. This can take up to a minute.</Text> : null}
+        {busy === "lookup" ? (
+          <Text style={styles.caption}>{step ?? "Looking up."} This can take up to a minute.</Text>
+        ) : null}
         <Button
           label={row ? "Look up again" : "Look up the neighbourhood"}
           variant="secondary"

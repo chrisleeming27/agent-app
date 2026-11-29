@@ -198,7 +198,10 @@ export default function Review() {
                   }}
                 />
               ))}
-              {s.id === "neighbourhood" ? <NeighbourhoodReview listingId={listing.id} /> : null}
+              {s.id === "neighbourhood" ? <NeighbourhoodReview
+                  listingId={listing.id}
+                  address={[listing.address_line, listing.suburb, listing.city, "New Zealand"].filter(Boolean).join(", ")}
+                /> : null}
             </View>
           );
         })}

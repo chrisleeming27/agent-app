@@ -6,7 +6,10 @@
 //
 // Sources (each group records its own source and checked date, because every
 // fact on the sheet shows where it came from):
-//   location  OpenStreetMap Nominatim (LINZ NZ Addresses needs a key; later)
+//   location  OpenStreetMap Nominatim, Photon as backup (LINZ NZ Addresses needs a key; later)
+//   NOTE: OpenStreetMap's public services refuse Supabase's servers, so the app
+//   finds the location and nearby places on the agent's device and sends them
+//   in the body ({ location, places }). The lookups here are a fallback.
 //   schools   Ministry of Education enrolment zones, via Eagle Technology
 //   transport Metlink GTFS stops and routes, Greater Wellington Regional Council
 //   places    OpenStreetMap contributors, via Overpass
@@ -62,11 +65,35 @@ function metres(lat1: number, lng1: number, lat2: number, lng2: number) {
 const point = (lat: number, lng: number) =>
   `geometry=${lng},${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects`;
 
-async function geocode(q: string) {
+type Loc = { lat: number; lng: number; label: string; precise: boolean; source: string };
+
+async function nominatim(q: string): Promise<Loc | null> {
   const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=nz&limit=1&addressdetails=0&q=${encodeURIComponent(q)}`;
-  const r = await getJson(u);
+  const r = await getJson(u, undefined, 10000);
   if (!Array.isArray(r) || r.length === 0) return null;
-  return { lat: Number(r[0].lat), lng: Number(r[0].lon), label: String(r[0].display_name), precise: r[0].type === "house" || Number(r[0].place_rank) >= 30 };
+  return { lat: Number(r[0].lat), lng: Number(r[0].lon), label: String(r[0].display_name), precise: r[0].type === "house" || Number(r[0].place_rank) >= 30, source: "OpenStreetMap Nominatim" };
+}
+
+// Photon (komoot) searches the same OpenStreetMap data. Used when Nominatim
+// refuses requests from Supabase's servers, which it sometimes does.
+async function photon(q: string): Promise<Loc | null> {
+  const r = await getJson(`https://photon.komoot.io/api/?limit=5&lang=en&q=${encodeURIComponent(q)}`, undefined, 10000);
+  const f = ((r.features ?? []) as { geometry: { coordinates: [number, number] }; properties: Record<string, string> }[])
+    .find((x) => x.properties.countrycode === "NZ");
+  if (!f) return null;
+  const p = f.properties;
+  const street = [p.housenumber, p.street ?? p.name].filter(Boolean).join(" ");
+  const label = [street, p.district ?? p.locality, p.city, p.postcode].filter(Boolean).join(", ");
+  return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], label, precise: !!p.housenumber, source: "OpenStreetMap (Photon)" };
+}
+
+async function geocode(q: string): Promise<Loc | null> {
+  try {
+    return await nominatim(q);
+  } catch (e) {
+    console.error("nominatim failed, trying photon:", String(e));
+    return await photon(q);
+  }
 }
 
 const ORDER = ["Contributing", "Full Primary", "Intermediate", "Composite", "Secondary"];
@@ -201,6 +228,34 @@ async function places(lat: number, lng: number, now: string): Promise<Group<{ na
   }
 }
 
+// Results sent by the app: keep only well-formed values inside New Zealand.
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+function cleanLocation(v: unknown): Loc | null {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object") return null;
+  const lat = Number(o.lat), lng = Number(o.lng);
+  if (!(lat > -53 && lat < -29 && lng > 165 && lng < 179.9)) return null;
+  const source = ["OpenStreetMap Nominatim", "OpenStreetMap (Photon)"].includes(String(o.source)) ? String(o.source) : "OpenStreetMap";
+  return { lat, lng, label: str(o.label, 300) || "Unnamed location", precise: o.precise === true, source };
+}
+function cleanPlaces(v: unknown): Group<{ name: string; kind: string; distance_m: number }> | null {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || !Array.isArray(o.items)) return null;
+  const items = (o.items as Record<string, unknown>[])
+    .slice(0, 40)
+    .map((i) => ({ name: str(i?.name, 120), kind: str(i?.kind, 60), distance_m: Math.round(Number(i?.distance_m)) }))
+    .filter((i) => i.name && i.kind && i.distance_m >= 0 && i.distance_m <= 5000);
+  const checked = new Date(String(o.checked_at));
+  return {
+    status: o.status === "error" ? "error" : "ok",
+    items: o.status === "error" ? [] : items,
+    note: o.status === "error" ? str(o.note, 300) || undefined : undefined,
+    source: "OpenStreetMap contributors",
+    source_url: "https://www.openstreetmap.org/copyright",
+    checked_at: isNaN(checked.getTime()) ? new Date().toISOString() : checked.toISOString(),
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -210,7 +265,7 @@ Deno.serve(async (req) => {
     global: { headers: { Authorization: auth } },
   });
 
-  let body: { listing_id?: string; query?: string };
+  let body: { listing_id?: string; query?: string; location?: unknown; places?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -229,21 +284,32 @@ Deno.serve(async (req) => {
   const query = (body.query ?? "").trim() ||
     [listing.address_line, listing.suburb, listing.city, "New Zealand"].filter(Boolean).join(", ");
 
-  let loc;
-  try {
-    loc = await geocode(query);
-  } catch (e) {
-    return json({ error: "geocode_failed", detail: String(e) }, 502);
+  // The app normally sends the location and nearby places it looked up itself
+  // (OpenStreetMap refuses requests from Supabase's servers). Fall back to
+  // looking up here if it didn't.
+  let loc = cleanLocation(body.location);
+  if (!loc) {
+    try {
+      loc = await geocode(query);
+    } catch (e) {
+      console.error("geocode failed:", String(e));
+      return json({ error: "geocode_failed", detail: String(e) }, 502);
+    }
   }
   if (!loc) return json({ error: "address_not_found", query }, 404);
 
   const now = new Date().toISOString();
-  const [s, t, p] = await Promise.all([schools(loc.lat, loc.lng, now), transport(loc.lat, loc.lng, now), places(loc.lat, loc.lng, now)]);
+  const sent = cleanPlaces(body.places);
+  const [s, t, p] = await Promise.all([
+    schools(loc.lat, loc.lng, now),
+    transport(loc.lat, loc.lng, now),
+    sent ? Promise.resolve(sent) : places(loc.lat, loc.lng, now),
+  ]);
   const data = {
     location: {
       matched: loc.label,
       precise: loc.precise,
-      source: "OpenStreetMap Nominatim",
+      source: loc.source,
       source_url: "https://www.openstreetmap.org/copyright",
     },
     schools: s,
