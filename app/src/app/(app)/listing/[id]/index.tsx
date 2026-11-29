@@ -3,11 +3,13 @@
 
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { Linking, Platform, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { goHome, Screen, TopBar } from "@/components/Screen";
 import { Body, Button, Heading, TextLink } from "@/components/ui";
 import {
+  type FactSheetVersion,
+  formatDate,
   LISTING_COLUMNS,
   type Listing,
   statusLabel,
@@ -28,9 +30,10 @@ export default function ListingDetail() {
   const [answered, setAnswered] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [versions, setVersions] = useState<FactSheetVersion[]>([]);
 
   const load = useCallback(async () => {
-    const [{ data: l }, { data: links }, { count }] = await Promise.all([
+    const [{ data: l }, { data: links }, { count }, { data: vs }] = await Promise.all([
       supabase.from("listings").select(LISTING_COLUMNS).eq("id", id).single(),
       supabase
         .from("vendor_links")
@@ -41,10 +44,18 @@ export default function ListingDetail() {
         .order("created_at", { ascending: false })
         .limit(1),
       supabase.from("facts").select("id", { count: "exact", head: true }).eq("listing_id", id),
+      // Every sign-off keeps a numbered copy (CHR-31). If the table isn't there
+      // yet (migration not applied), this errors and the list stays empty.
+      supabase
+        .from("fact_sheet_versions")
+        .select("version, signed_off_at, backfilled")
+        .eq("listing_id", id)
+        .order("version", { ascending: false }),
     ]);
     setListing(l as Listing);
     setLink(links?.[0] ? questionnaireUrl(links[0].token) : null);
     setAnswered(count ?? 0);
+    setVersions((vs ?? []) as FactSheetVersion[]);
   }, [id]);
 
   useFocusEffect(
@@ -173,6 +184,36 @@ export default function ListingDetail() {
               <Button label="Share link" variant="secondary" onPress={shareFactSheet} />
             </View>
           ) : null}
+          {versions.length > 0 ? (
+            <View style={{ marginTop: space[3] }}>
+              <Text style={styles.versionsTitle} accessibilityRole="header">
+                Signed-off versions
+              </Text>
+              <Body style={{ fontSize: 14, lineHeight: 20, marginBottom: space[2] }}>
+                A copy is kept each time you sign off, exactly as buyers saw it. The QR code always shows the latest.
+              </Body>
+              {versions.map((v, i) => (
+                <Pressable
+                  key={v.version}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Version ${v.version}, confirmed ${formatDate(v.signed_off_at)}${i === 0 ? ", shown to buyers now" : ""}. Open read-only.`}
+                  onPress={() =>
+                    router.push({ pathname: "/listing/[id]/version/[version]", params: { id: listing.id, version: String(v.version) } })
+                  }
+                  style={({ pressed }) => [styles.versionRow, i === versions.length - 1 && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.versionName}>Version {v.version}</Text>
+                    <Text style={styles.versionMeta}>
+                      Confirmed {formatDate(v.signed_off_at)}
+                      {i === 0 ? " · shown to buyers now" : ""}
+                    </Text>
+                  </View>
+                  <Text style={styles.versionOpen}>View</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
         </View>
 
         {note ? <Body style={{ color: c.ink, fontFamily: font.sansMedium, marginTop: space[4] }}>{note}</Body> : null}
@@ -190,4 +231,17 @@ const styles = StyleSheet.create({
   stepTitle: { fontFamily: font.serif, fontSize: 20, lineHeight: 25, color: c.ink },
   stepBody: { fontSize: 15, lineHeight: 22 },
   link: { fontFamily: font.sans, fontSize: 13, color: c.link },
+  versionsTitle: { fontFamily: font.sansSemiBold, fontSize: 15, color: c.ink, marginBottom: space[1] },
+  versionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[3],
+    minHeight: 44,
+    paddingVertical: space[3],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.line,
+  },
+  versionName: { fontFamily: font.sansSemiBold, fontSize: 15, color: c.ink },
+  versionMeta: { fontFamily: font.sans, fontSize: 13, lineHeight: 18, color: c.inkMuted },
+  versionOpen: { fontFamily: font.sansMedium, fontSize: 14, color: c.link, textDecorationLine: "underline" },
 });
