@@ -12,7 +12,7 @@ export function anonClient() {
 
 export function friendlyError(message: string | undefined): string {
   if (!message) return "Something didn't save. Check your connection and try again.";
-  if (message.includes("link_expired")) return "This link has expired. Ask your agent to send a new one. Your answers so far are saved.";
+  if (message.includes("link_expired")) return "This link is no longer active. Ask your agent for a new one. Your answers so far are saved.";
   if (message.includes("link_invalid")) return "This link isn't valid. Check you've opened the whole link from your agent's message.";
   if (message.includes("already_signed_off")) return "Your agent has already signed off these answers. Contact them to change anything.";
   return "Something didn't save. Check your connection and try again.";

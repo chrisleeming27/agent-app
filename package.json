@@ -2,6 +2,10 @@
   "name": "know-my-home",
   "private": true,
   "scripts": {
-    "sync-shared": "mkdir -p app/src/shared web/lib/shared && cp shared/questions.ts app/src/shared/questions.ts && cp shared/questions.ts web/lib/shared/questions.ts"
+    "sync-shared": "mkdir -p app/src/shared web/lib/shared && cp shared/questions.ts app/src/shared/questions.ts && cp shared/questions.ts web/lib/shared/questions.ts",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
   }
 }
