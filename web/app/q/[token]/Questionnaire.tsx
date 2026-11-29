@@ -122,9 +122,25 @@ export function Questionnaire({ token }: { token: string }) {
     window.scrollTo({ top: 0 });
   }
 
-  async function submit() {
+  async function submit(blankQs: Question[] = []) {
+    if (!truthful) {
+      setSaveError("Tick the box above to confirm your answers are true, then send.");
+      return;
+    }
     setSaving(true);
     setSaveError(null);
+    // Anything left blank goes to the agent as "not sure", so it's flagged for
+    // follow-up and prints as "Not known" rather than silently missing.
+    if (blankQs.length > 0) {
+      const { error: blankError } = await supabase.rpc("vendor_save", {
+        p_token: token,
+        p_answers: blankQs.map((q) => ({ field_key: q.key, value: null, not_sure: true, not_sure_confirmed: false })),
+      });
+      if (blankError) {
+        setSaving(false);
+        return setSaveError(friendlyError(blankError.message));
+      }
+    }
     const { error } = await supabase.rpc("vendor_submit", { p_token: token });
     setSaving(false);
     if (error) return setSaveError(friendlyError(error.message));
@@ -200,9 +216,11 @@ export function Questionnaire({ token }: { token: string }) {
   // ------------------------------------------------------------ confirm
   if (step === sections.length) {
     const unsure = sections.flatMap((s) => s.questions).filter((q) => answers[q.key]?.not_sure);
-    const blank = sections
-      .flatMap((s) => s.questions)
-      .filter((q) => isVisible(q, answers) && !answers[q.key]?.not_sure && !(answers[q.key]?.value ?? "").trim());
+    const blank = sections.flatMap((sec, si) =>
+      sec.questions
+        .filter((q) => isVisible(q, answers) && !answers[q.key]?.not_sure && !(answers[q.key]?.value ?? "").trim())
+        .map((q) => ({ q, si }))
+    );
     return (
       <main className="page">
         <div className="stack">
@@ -210,10 +228,23 @@ export function Questionnaire({ token }: { token: string }) {
           <h1>Check and send to your agent</h1>
           {unsure.length > 0 && <p className="muted">You marked {unsure.length} as not sure. Your agent will follow those up.</p>}
           {blank.length > 0 && (
-            <p className="muted">
-              {blank.length} {blank.length === 1 ? "question is" : "questions are"} still blank. You can go back, or send
-              what you have.
-            </p>
+            <div className="stack" style={{ gap: 8 }}>
+              <p className="muted">
+                {blank.length === 1 ? "This question is" : `These ${blank.length} questions are`} still blank. Tap one
+                to answer it, or send as is and {blank.length === 1 ? "it" : "they"} will go to your agent as
+                &ldquo;not sure&rdquo;.
+              </p>
+              <ul className="blank-list">
+                {blank.map(({ q, si }) => (
+                  <li key={q.key}>
+                    <button type="button" className="linkish" onClick={() => { setStep(si); window.scrollTo({ top: 0 }); }}>
+                      {q.label}
+                    </button>
+                    <span className="small muted"> · {sections[si].title}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <label className="check" style={{ marginTop: 24 }}>
             <input type="checkbox" checked={truthful} onChange={(e) => setTruthful(e.target.checked)} />
@@ -224,7 +255,7 @@ export function Questionnaire({ token }: { token: string }) {
         <div className="bar no-print">
           <div className="bar-inner">
             <button className="btn btn-secondary" onClick={() => setStep((s) => s - 1)}>Back</button>
-            <button className="btn btn-primary" disabled={!truthful || saving || locked} onClick={submit}>
+            <button className="btn btn-primary" disabled={saving || locked} onClick={() => submit(blank.map((b) => b.q))}>
               {saving ? "Sending…" : "Send to my agent"}
             </button>
           </div>
