@@ -6,6 +6,8 @@ import { anonClient } from "@/lib/supabase/anon";
 import { type Answer, QUESTION_BY_KEY, isVisible, sectionsFor, sourceLabel } from "@/lib/shared/questions";
 import { AERIAL_CREDIT, type LinzData, aerialUrl, linzRows } from "@/lib/shared/linz";
 import { Gallery, type GalleryImage } from "./Gallery";
+import type { Neighbourhood as NeighbourhoodData } from "@/lib/shared/neighbourhood";
+import { Neighbourhood } from "./Neighbourhood";
 import { PrintButton } from "./PrintButton";
 
 type Sheet = {
@@ -23,6 +25,7 @@ type Sheet = {
   facts: Answer[];
   linz?: { data: LinzData; fetched_at: string } | null;
   images?: { id: string; doc_type: string; path: string; thumb_path: string | null; mime_type: string; name: string }[];
+  neighbourhood: NeighbourhoodData | null;
 };
 
 export const metadata = { title: "Property fact sheet · Know My Home" };
@@ -72,6 +75,18 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
 
   const answers: Record<string, Answer> = Object.fromEntries(sheet.facts.map((f) => [f.field_key, f]));
   const sections = sectionsFor(sheet.property_type);
+  const linzByKey = Object.fromEntries(publicRows.map((r) => [r.key, r.value]));
+  const vendorRow = (key: string) => {
+    const a = answers[key];
+    const known = a && !a.not_sure && (a.value ?? "").trim() !== "";
+    return { label: QUESTION_BY_KEY[key]?.factLabel ?? key, value: known ? a!.value! : null, tag: known ? sourceLabel(a!) : "" };
+  };
+  const summary = [
+    ...(["title_type", "land_area", "footprint"] as const)
+      .filter((k) => linzByKey[k])
+      .map((k) => ({ label: publicRows.find((r) => r.key === k)!.label, value: linzByKey[k], tag: "Public record" })),
+    ...["year_built", "cladding", "roof_material", "heating"].filter((k) => QUESTION_BY_KEY[k]).map(vendorRow),
+  ];
   const confirmed = sheet.last_confirmed_at
     ? new Date(sheet.last_confirmed_at).toLocaleDateString("en-NZ", { day: "numeric", month: "long", year: "numeric" })
     : null;
@@ -108,6 +123,22 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
         </div>
       )}
 
+      {/* Printed, this page is a one-page open-home summary (below) with a QR
+          code; on screen, everything. Buyers only ever see one set of facts. */}
+      <section className="print-only print-summary" aria-hidden="true">
+        <h2 className="section-title">Key facts</h2>
+        {summary.map((r) => (
+          <div className="fact" key={r.label}>
+            <span className="flabel">{r.label}</span>
+            <span className="fvalue">
+              {r.value ? <strong>{r.value}</strong> : <span className="unknown">Not known</span>}
+              {r.value && <span className={`tag ${r.tag === "Public record" ? "record" : r.tag === "Confirmed by agent" ? "agent" : ""}`}><i />{r.tag}</span>}
+            </span>
+          </div>
+        ))}
+      </section>
+
+      <div className="screen-only">
       <Gallery title="Photos" images={photos} kind="photo" />
 
       {sheet.linz?.data.location && (
@@ -158,8 +189,10 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
         const qs = s.questions.filter((q) => isVisible(q, answers));
         if (qs.length === 0) return null;
         return (
-          <section key={s.id}>
-            <h2 className="section-title">{s.title}</h2>
+          <details key={s.id} className="fold section-fold" open>
+            <summary>
+              <h2 className="section-title">{s.title}</h2>
+            </summary>
             {qs.map((q) => {
               const a = answers[q.key];
               const known = a && !a.not_sure && (a.value ?? "").trim() !== "";
@@ -178,16 +211,32 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
                 </div>
               );
             })}
-          </section>
+          </details>
         );
       })}
 
+      {sheet.neighbourhood && (
+        <details className="fold section-fold" open>
+          <summary>
+            <h2 className="section-title">Neighbourhood</h2>
+          </summary>
+          <Neighbourhood
+            n={sheet.neighbourhood}
+            address={[sheet.address_line, sheet.suburb, sheet.city].filter(Boolean).join(", ")}
+          />
+        </details>
+      )}
+
       <Gallery title="Floor plans and site plans" images={plans} kind="plans" />
+      </div>
 
       <hr className="rule" style={{ marginTop: 32 }} />
       <div className="qr">
         <span dangerouslySetInnerHTML={{ __html: qrSvg }} aria-label="QR code for this fact sheet" />
-        <p className="small muted">Scan to open this fact sheet on your phone, always the latest signed-off version.</p>
+        <p className="small muted">
+          <span className="print-only"><strong>Scan for the full fact sheet:</strong> photos, plans, every answer and the neighbourhood. </span>
+          Scan to open this fact sheet on your phone, always the latest signed-off version.
+        </p>
       </div>
       <p className="disclaimer">
         This fact sheet records what the vendor has stated and what the agent has checked, as labelled beside each fact.

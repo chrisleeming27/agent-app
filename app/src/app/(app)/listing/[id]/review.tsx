@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Chips } from "@/components/Chips";
+import { NeighbourhoodReview } from "@/components/NeighbourhoodReview";
 import { Screen, TopBar } from "@/components/Screen";
 import { ListingExtras } from "@/components/ListingExtras";
 import { SourceTag } from "@/components/SourceTag";
@@ -231,6 +232,14 @@ export default function Review() {
             </View>
           );
         })}
+
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Neighbourhood
+        </Text>
+        <NeighbourhoodReview
+          listingId={listing.id}
+          address={[listing.address_line, listing.suburb, listing.city, "New Zealand"].filter(Boolean).join(", ")}
+        />
 
         <ListingExtras
           listingId={listing.id}
