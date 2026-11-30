@@ -2,13 +2,14 @@
 // a plain list separated by hairlines, no cards.
 
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LogoMark } from "@/components/Logo";
 import { Body, Button, Heading, TextLink } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
+import { fetchBranding } from "@/lib/branding";
 import { LISTING_COLUMNS, type Listing, statusLabel } from "@/lib/listings";
 import { supabase } from "@/lib/supabase";
 import { color, font, space } from "@/theme/tokens";
@@ -21,6 +22,12 @@ export default function Listings() {
   const [listings, setListings] = useState<Listing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Only offer Branding once the database supports it (CHR-32 migration).
+  const [brandingAvailable, setBrandingAvailable] = useState(false);
+
+  useEffect(() => {
+    fetchBranding().then((r) => setBrandingAvailable(r.status === "ok"));
+  }, []);
 
   const load = useCallback(async () => {
     const { data, error: e } = await supabase
@@ -91,7 +98,8 @@ export default function Listings() {
         </View>
 
         <Button label="New listing" onPress={() => router.push("/new")} />
-        <View style={{ alignItems: "center", marginTop: space[6] }}>
+        <View style={{ alignItems: "center", marginTop: space[6], gap: space[5] }}>
+          {brandingAvailable ? <TextLink label="Fact sheet branding" onPress={() => router.push("/branding")} /> : null}
           <TextLink label="Sign out" onPress={signOut} />
         </View>
       </ScrollView>

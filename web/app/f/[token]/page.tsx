@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 
 import { LogoMark } from "@/components/LogoMark";
 import { anonClient } from "@/lib/supabase/anon";
+import { LOGO_BUCKET, isLogoPath, usableBrandColor } from "@/lib/shared/branding";
 import { type Answer, QUESTION_BY_KEY, isVisible, sectionsFor, sourceLabel } from "@/lib/shared/questions";
 import { AERIAL_CREDIT, type LinzData, aerialUrl, linzRows } from "@/lib/shared/linz";
 import { SAMPLE_PROVIDERS, type Provider } from "@/lib/providers";
@@ -33,13 +34,30 @@ type Sheet = {
   neighbourhood: NeighbourhoodData | null;
 };
 
+type Branding = { logoUrl: string | null; color: string | null };
+
+// Agency logo and colour (CHR-32), from their own function so this page
+// keeps working, unbranded, if that migration isn't applied yet.
+async function fetchBranding(token: string): Promise<Branding> {
+  const { data, error } = await anonClient().rpc("public_fact_sheet_branding", { p_qr_token: token });
+  const b = (error ? null : data) as { logo_path: string | null; color: string | null } | null;
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/\/$/, "");
+  return {
+    logoUrl: isLogoPath(b?.logo_path) ? `${base}/storage/v1/object/public/${LOGO_BUCKET}/${b.logo_path}` : null,
+    color: usableBrandColor(b?.color),
+  };
+}
+
 export const metadata = { title: "Property fact sheet · Know My Home" };
 
 // The public fact sheet behind the open-home QR code. Printing this page
 // (Save as PDF) gives the A4 handout; the QR on it points back here.
 export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
   const { token } = await params;
-  const { data } = await anonClient().rpc("public_fact_sheet", { p_qr_token: token });
+  const [{ data }, branding] = await Promise.all([
+    anonClient().rpc("public_fact_sheet", { p_qr_token: token }),
+    fetchBranding(token).catch((): Branding => ({ logoUrl: null, color: null })),
+  ]);
   const sheet = data as Sheet | null;
 
   if (!sheet) {
@@ -101,7 +119,15 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
 
   return (
     <main className="page">
-      <div className="sheet-head stack">
+      <div
+        className={`sheet-head stack${branding.color ? " branded" : ""}`}
+        style={branding.color ? { borderBottomColor: branding.color } : undefined}
+      >
+        {branding.logoUrl && (
+          // Always an <img>, never inlined: an SVG logo can't run anything this way.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="agency-logo" src={branding.logoUrl} alt={sheet.agency_name ? `${sheet.agency_name} logo` : "Agency logo"} />
+        )}
         <div className="credit">
           <LogoMark size={20} />
           <span>Property fact sheet</span>

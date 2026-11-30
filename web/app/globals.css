@@ -75,6 +75,10 @@ h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 
 /* Fact sheet */
 .sheet-head { padding: 8px 0 24px; }
+/* Agency branding (CHR-32). The brand colour is only ever this header rule;
+   it never replaces --accent (verified) or --signal (hazard). */
+.sheet-head.branded { border-bottom: 2px solid var(--brand); margin-bottom: 24px; }
+.agency-logo { display: block; max-width: 220px; max-height: 64px; width: auto; height: auto; object-fit: contain; }
 .fact { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .fact:last-child { border-bottom: 0; }
 .fact .flabel { font-size: 14px; line-height: 21px; color: var(--ink-muted); flex: 0 0 40%; }
@@ -122,6 +126,9 @@ h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
   .no-print { display: none !important; }
   .page { max-width: none; padding: 0; }
   .fact, .hazard { break-inside: avoid; }
+  /* Keep the brass verified dot, the clay hazard tint and the brand rule on paper
+     (browsers drop background colours when printing unless told not to). */
+  .tag i, .hazard, .sheet-head.branded { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .fold > summary::after, .fold-count { display: none; }
   .fact-link, .flabel a { text-decoration: none; }
 }
