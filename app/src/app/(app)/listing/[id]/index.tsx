@@ -8,6 +8,9 @@ import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-nati
 import { goHome, Screen, TopBar } from "@/components/Screen";
 import { Body, Button, Heading, TextLink } from "@/components/ui";
 import {
+  agentFactSheetUrl,
+  describeStats,
+  type FactSheetStats,
   type FactSheetVersion,
   formatDate,
   LISTING_COLUMNS,
@@ -35,9 +38,10 @@ export default function ListingDetail() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [versions, setVersions] = useState<FactSheetVersion[]>([]);
+  const [stats, setStats] = useState<FactSheetStats | null>(null);
 
   const load = useCallback(async () => {
-    const [{ data: l }, { data: links }, { count }, { data: vs }] = await Promise.all([
+    const [{ data: l }, { data: links }, { count }, { data: vs }, { data: st }] = await Promise.all([
       supabase.from("listings").select(LISTING_COLUMNS).eq("id", id).single(),
       supabase
         .from("vendor_links")
@@ -55,11 +59,19 @@ export default function ListingDetail() {
         .select("version, signed_off_at, backfilled")
         .eq("listing_id", id)
         .order("version", { ascending: false }),
+      // Buyer views (CHR-36). If the function isn't there yet, this errors and nothing shows.
+      supabase.rpc("agent_fact_sheet_stats", { p_listing_id: id }),
     ]);
     setListing(l as Listing);
     setLink(links?.[0] ? questionnaireUrl(links[0].token) : null);
     setAnswered(count ?? 0);
     setVersions((vs ?? []) as FactSheetVersion[]);
+    const s = st as Partial<FactSheetStats> | null;
+    setStats(
+      s && typeof s.views === "number"
+        ? { views: s.views, pdf_downloads: Number(s.pdf_downloads ?? 0), views_7d: Number(s.views_7d ?? 0) }
+        : null
+    );
   }, [id]);
 
   useFocusEffect(
@@ -244,10 +256,12 @@ export default function ListingDetail() {
           </Body>
           {published && listing.qr_token ? (
             <View style={{ gap: space[3] }}>
-              <Button label="Open fact sheet" onPress={() => Linking.openURL(factSheetUrl(listing.qr_token!))} />
+              {/* The agent's link: their own views aren't counted. */}
+              <Button label="Open fact sheet" onPress={() => Linking.openURL(agentFactSheetUrl(listing.qr_token!))} />
               <Button label="Share link" variant="secondary" onPress={shareFactSheet} />
             </View>
           ) : null}
+          {published && stats ? <ViewStats stats={stats} /> : null}
           {versions.length > 0 ? (
             <View style={{ marginTop: space[3] }}>
               <Text style={styles.versionsTitle} accessibilityRole="header">
@@ -289,7 +303,23 @@ export default function ListingDetail() {
   );
 }
 
+function ViewStats({ stats }: { stats: FactSheetStats }) {
+  const { headline, recent } = describeStats(stats);
+  return (
+    <View style={styles.stats} accessible accessibilityLabel={`Buyer views. ${headline}${recent ? `. ${recent}` : ""}.`}>
+      <Text style={styles.versionsTitle}>Buyer views</Text>
+      <Text style={styles.statsHeadline}>{headline}</Text>
+      {recent ? <Text style={styles.versionMeta}>{recent}</Text> : null}
+      {!recent ? (
+        <Text style={styles.versionMeta}>{"Counted when buyers open the QR code or link. Your own views aren't counted."}</Text>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  stats: { marginTop: space[3], paddingTop: space[3], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, gap: 2 },
+  statsHeadline: { fontFamily: font.sansMedium, fontSize: 15, lineHeight: 22, color: c.ink },
   status: { fontFamily: font.sansMedium, fontSize: 13, color: c.inkMuted, marginTop: space[2] },
   step: { paddingVertical: space[5], borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line, gap: space[3] },
   stepTitle: { fontFamily: font.serif, fontSize: 20, lineHeight: 25, color: c.ink },

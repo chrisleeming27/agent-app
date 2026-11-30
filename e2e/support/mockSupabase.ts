@@ -101,6 +101,13 @@ export async function mockSupabase(context: BrowserContext, db: MockDb, opts: { 
       const r = vendorOpen(db, JSON.parse(req.postData() ?? "{}").p_token);
       return json(r.status, r.body);
     }
+    // CHR-36: buyer views for one listing, from db.fact_sheet_stats rows ({ listing_id, views, pdf_downloads, views_7d }).
+    if (path === "/rest/v1/rpc/agent_fact_sheet_stats") {
+      const id = JSON.parse(req.postData() ?? "{}").p_listing_id;
+      const row = db.fact_sheet_stats?.find((r) => r.listing_id === id);
+      const { listing_id: _id, ...stats } = row ?? { listing_id: id, views: 0, pdf_downloads: 0, views_7d: 0 };
+      return json(200, stats);
+    }
     if (path.startsWith("/rest/v1/rpc/")) return json(200, null);
 
     const table = path.replace("/rest/v1/", "");
