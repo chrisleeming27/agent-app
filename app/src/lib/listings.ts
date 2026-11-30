@@ -58,6 +58,8 @@ const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? "http://localhost:3000").rep
 
 export const questionnaireUrl = (token: string) => `${WEB_URL}/q/${token}`;
 export const factSheetUrl = (qrToken: string) => `${WEB_URL}/f/${qrToken}`;
+/** The agent's own view of the fact sheet: marked so it isn't counted as a buyer view (CHR-36). Never share this one. */
+export const ownFactSheetUrl = (qrToken: string) => `${factSheetUrl(qrToken)}?from=agent`;
 
 export const shortAddress = (l: Pick<Listing, "address_line" | "suburb" | "city">) =>
   [l.address_line, l.suburb ?? l.city].filter(Boolean).join(", ");
@@ -130,4 +132,20 @@ export async function fetchAndSaveLinz(listingId: string, addressId: number): Pr
   });
   if (error) throw new Error("save_failed");
   return data;
+}
+
+/** CHR-36: buyer views and PDF downloads of a published fact sheet. */
+export type FactSheetStats = {
+  views: number;
+  pdf_downloads: number;
+  views_7d: number;
+};
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "Viewed 34 times · 12 PDF downloads" and "5 in the last 7 days", or "No views yet". */
+export function statsLines(s: FactSheetStats): { main: string; recent: string | null } {
+  if (s.views === 0 && s.pdf_downloads === 0) return { main: "No views yet", recent: null };
+  const main = `Viewed ${s.views === 1 ? "once" : `${s.views} times`} · ${plural(s.pdf_downloads, "PDF download", "PDF downloads")}`;
+  return { main, recent: `${s.views_7d} in the last 7 days` };
 }

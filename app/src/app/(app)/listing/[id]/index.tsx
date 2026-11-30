@@ -8,14 +8,17 @@ import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-nati
 import { goHome, Screen, TopBar } from "@/components/Screen";
 import { Body, Button, Heading, TextLink } from "@/components/ui";
 import {
+  type FactSheetStats,
   type FactSheetVersion,
   formatDate,
   LISTING_COLUMNS,
   type Listing,
   statusLabel,
   factSheetUrl,
+  ownFactSheetUrl,
   questionnaireUrl,
   shareText,
+  statsLines,
 } from "@/lib/listings";
 import { formatNz } from "@/lib/phone";
 import { supabase } from "@/lib/supabase";
@@ -35,9 +38,10 @@ export default function ListingDetail() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [versions, setVersions] = useState<FactSheetVersion[]>([]);
+  const [stats, setStats] = useState<FactSheetStats | null>(null);
 
   const load = useCallback(async () => {
-    const [{ data: l }, { data: links }, { count }, { data: vs }] = await Promise.all([
+    const [{ data: l }, { data: links }, { count }, { data: vs }, { data: st }] = await Promise.all([
       supabase.from("listings").select(LISTING_COLUMNS).eq("id", id).single(),
       supabase
         .from("vendor_links")
@@ -55,11 +59,16 @@ export default function ListingDetail() {
         .select("version, signed_off_at, backfilled")
         .eq("listing_id", id)
         .order("version", { ascending: false }),
+      // Buyer views (CHR-36). If the function isn't there yet (migration not
+      // applied), this errors and the line is simply not shown.
+      supabase.rpc("agent_fact_sheet_stats", { p_listing_id: id }),
     ]);
     setListing(l as Listing);
     setLink(links?.[0] ? questionnaireUrl(links[0].token) : null);
     setAnswered(count ?? 0);
     setVersions((vs ?? []) as FactSheetVersion[]);
+    const ok = st && typeof st === "object" && typeof (st as FactSheetStats).views === "number";
+    setStats(ok ? (st as FactSheetStats) : null);
   }, [id]);
 
   useFocusEffect(
@@ -146,6 +155,7 @@ export default function ListingDetail() {
   const published = listing.status === "published";
   const submitted = !!listing.vendor_confirmed_at;
   const update = published && listing.has_pending_review;
+  const seen = published && stats ? statsLines(stats) : null;
 
   return (
     <View style={{ flex: 1 }}>
@@ -242,9 +252,15 @@ export default function ListingDetail() {
               ? "Open it to print the PDF with its QR code for the open home, or share the link."
               : "Ready once you've signed off."}
           </Body>
+          {seen ? (
+            <View accessible accessibilityLabel={seen.recent ? `${seen.main}, ${seen.recent}` : seen.main} style={styles.stats}>
+              <Text style={styles.statsMain}>{seen.main}</Text>
+              {seen.recent ? <Text style={styles.statsMeta}>{seen.recent}</Text> : null}
+            </View>
+          ) : null}
           {published && listing.qr_token ? (
             <View style={{ gap: space[3] }}>
-              <Button label="Open fact sheet" onPress={() => Linking.openURL(factSheetUrl(listing.qr_token!))} />
+              <Button label="Open fact sheet" onPress={() => Linking.openURL(ownFactSheetUrl(listing.qr_token!))} />
               <Button label="Share link" variant="secondary" onPress={shareFactSheet} />
             </View>
           ) : null}
@@ -294,6 +310,9 @@ const styles = StyleSheet.create({
   step: { paddingVertical: space[5], borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line, gap: space[3] },
   stepTitle: { fontFamily: font.serif, fontSize: 20, lineHeight: 25, color: c.ink },
   stepBody: { fontSize: 15, lineHeight: 22 },
+  stats: { gap: 2, paddingVertical: space[2], borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },
+  statsMain: { fontFamily: font.sansSemiBold, fontSize: 15, lineHeight: 22, color: c.ink },
+  statsMeta: { fontFamily: font.sans, fontSize: 13, lineHeight: 18, color: c.inkMuted },
   link: { fontFamily: font.sans, fontSize: 13, color: c.link },
   confirm: { paddingTop: space[3], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, gap: space[3] },
   confirmText: { fontSize: 15, lineHeight: 22, color: c.ink },

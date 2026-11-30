@@ -101,6 +101,21 @@ export async function mockSupabase(context: BrowserContext, db: MockDb, opts: { 
       const r = vendorOpen(db, JSON.parse(req.postData() ?? "{}").p_token);
       return json(r.status, r.body);
     }
+    if (path === "/rest/v1/rpc/agent_fact_sheet_stats") {
+      // CHR-36. No fact_sheet_events in the seed = migration not applied.
+      const events = db.fact_sheet_events;
+      if (!events) return json(404, { code: "PGRST202", message: "Could not find the function public.agent_fact_sheet_stats(p_listing_id)" });
+      const id = JSON.parse(req.postData() ?? "{}").p_listing_id;
+      const mine = events.filter((e) => e.listing_id === id);
+      const views = mine.filter((e) => e.kind === "view");
+      const week = Date.now() - 7 * 864e5;
+      return json(200, {
+        views: views.length,
+        pdf_downloads: mine.length - views.length,
+        views_7d: views.filter((e) => new Date(String(e.created_at)).getTime() > week).length,
+        last_viewed_at: null,
+      });
+    }
     if (path.startsWith("/rest/v1/rpc/")) return json(200, null);
 
     const table = path.replace("/rest/v1/", "");

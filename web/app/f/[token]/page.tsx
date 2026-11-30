@@ -10,6 +10,7 @@ import { SAMPLE_PROVIDERS, type Provider } from "@/lib/providers";
 import { Gallery, type GalleryImage } from "./Gallery";
 import type { Neighbourhood as NeighbourhoodData } from "@/lib/shared/neighbourhood";
 import { Neighbourhood } from "./Neighbourhood";
+import { FactSheetEvents } from "./FactSheetEvents";
 import { PrintButton } from "./PrintButton";
 
 type Sheet = {
@@ -308,8 +309,9 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
       </div>
 
       <div className="no-print" style={{ marginTop: 32 }}>
-        <PrintButton />
+        <PrintButton token={token} />
       </div>
+      <FactSheetEvents token={token} />
     </main>
   );
 }

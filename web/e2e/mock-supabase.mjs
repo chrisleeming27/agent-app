@@ -21,7 +21,34 @@ const listing = {
 };
 const agent = { id: "22222222-2222-2222-2222-222222222222", display_name: "Test Agent", license_number: "10012345", agency_name: "Example Realty", phone: "+64210000001" };
 
+// CHR-36: fact-sheet views and PDF downloads, kept in memory per QR token.
+// Mirrors the database: write-only for buyers (returns nothing), one view per
+// browser ID per 30 minutes, ids must be UUIDs.
+const events = [];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function recordEvent({ p_qr_token: token, p_kind: kind, p_visitor: visitor }) {
+  if (!["view", "pdf"].includes(kind) || token === "missing") return null;
+  if (visitor != null && !UUID.test(visitor)) return null;
+  const windowMs = kind === "view" ? 30 * 60e3 : 10e3;
+  if (visitor && events.some((e) => e.token === token && e.kind === kind && e.visitor === visitor && Date.now() - e.at < windowMs)) return null;
+  events.push({ token, kind, visitor, at: Date.now() });
+  return null;
+}
+function stats() {
+  // The mock's agent owns the one listing, whose QR token is "qr-test".
+  const mine = events.filter((e) => e.token === listing.qr_token);
+  const views = mine.filter((e) => e.kind === "view");
+  return {
+    views: views.length,
+    pdf_downloads: mine.length - views.length,
+    views_7d: views.filter((e) => Date.now() - e.at < 7 * 864e5).length,
+    last_viewed_at: views.length ? new Date(views.at(-1).at).toISOString() : null,
+  };
+}
+
 const rpc = {
+  record_fact_sheet_event: recordEvent,
+  agent_fact_sheet_stats: stats,
   vendor_open: () => ({ ...listing, status: "sent_to_vendor", agent_name: agent.display_name, agency_name: agent.agency_name, answers: [] }),
   vendor_save: () => null,
   vendor_documents: () => [],
