@@ -81,6 +81,30 @@ export async function shareText(message: string): Promise<"shared" | "copied"> {
   return "copied";
 }
 
+/** A frozen copy of the fact sheet as published at one sign-off (CHR-31). */
+export type FactSheetSnapshot = {
+  address_line: string;
+  suburb: string | null;
+  city: string;
+  property_type: string | null;
+  linz_title_ref: string | null;
+  last_confirmed_at: string | null;
+  hazard_note: string | null;
+  agent_name: string;
+  agent_licence: string | null;
+  agency_name: string | null;
+  facts: { field_key: string; value: unknown; not_sure: boolean; source?: string; confirmed_by_agent?: boolean }[];
+};
+
+export type FactSheetVersion = {
+  version: number;
+  signed_off_at: string;
+  backfilled: boolean;
+};
+
+/** "29 November 2026", as the fact sheet prints dates. */
+export const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-NZ", { day: "numeric", month: "long", year: "numeric" });
 // ---------------------------------------------------------------- LINZ (CHR-37, CHR-46)
 import type { LinzAddress, LinzData } from "@/shared/linz";
 import { supabase } from "./supabase";
