@@ -168,6 +168,13 @@ export function ListingExtras({ listingId, addressId, propertyType, yearBuilt, o
               {r.agentOnly ? <Text style={styles.meta}>Agent only</Text> : <SourceTag label="Public record" />}
             </View>
           ))}
+          {linz.elevation?.status === "no_coverage" ? (
+            <Body style={{ marginTop: space[2] }}>No LINZ elevation data for this area, so slope and height aren't shown.</Body>
+          ) : linz.elevation?.status === "failed" ? (
+            <Body style={{ marginTop: space[2] }}>LINZ elevation data didn't load, so slope and height are missing. Refresh from LINZ to try again.</Body>
+          ) : !linz.elevation ? (
+            <Body style={{ marginTop: space[2] }}>Refresh from LINZ to add the section's slope and height.</Body>
+          ) : null}
           {linz.valuation === null ? (
             <Body style={{ marginTop: space[2] }}>No council valuation held by LINZ for this address.</Body>
           ) : null}
