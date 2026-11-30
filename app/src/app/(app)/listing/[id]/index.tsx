@@ -30,6 +30,10 @@ export default function ListingDetail() {
   const [answered, setAnswered] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Cancelling a live link: ask first, then revoke. The row stays (audit trail).
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [versions, setVersions] = useState<FactSheetVersion[]>([]);
 
   const load = useCallback(async () => {
@@ -99,6 +103,32 @@ export default function ListingDetail() {
     load();
   }
 
+  async function cancelLink() {
+    if (!listing) return;
+    setCancelling(true);
+    setCancelError(null);
+    setNote(null);
+    // Revoke every live link on this listing, so an older one can't take its
+    // place. Answers belong to the listing, so they're untouched, and the next
+    // "Send to vendor" makes a fresh link that resumes them.
+    const { data, error } = await supabase
+      .from("vendor_links")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("listing_id", listing.id)
+      .is("revoked_at", null)
+      .select("id");
+    setCancelling(false);
+    if (error || !data || data.length === 0) {
+      // Offline, or nothing was updated: the link is still live.
+      setCancelError("We couldn't cancel the link. It's still active. Check your connection and try again.");
+      return;
+    }
+    setConfirmCancel(false);
+    setLink(null);
+    setNote("Link cancelled. The vendor's answers are kept. Send to vendor makes a new link.");
+    load();
+  }
+
   async function shareFactSheet() {
     if (!listing?.qr_token) return;
     const how = await shareText(`Fact sheet for ${listing.address_line}: ${factSheetUrl(listing.qr_token)}`);
@@ -149,6 +179,40 @@ export default function ListingDetail() {
           {link && !published ? (
             <Text selectable style={styles.link}>
               {link}
+            </Text>
+          ) : null}
+          {link && !published && !confirmCancel ? (
+            <Button
+              label="Cancel link"
+              variant="secondary"
+              onPress={() => {
+                setCancelError(null);
+                setConfirmCancel(true);
+              }}
+            />
+          ) : null}
+          {link && !published && confirmCancel ? (
+            <View style={styles.confirm} accessibilityLiveRegion="polite">
+              <Body style={styles.confirmText}>
+                {"Cancel this link? The vendor won't be able to open it. Their answers are kept."}
+              </Body>
+              <View style={{ gap: space[3] }}>
+                <Button label="Yes, cancel link" variant="primary" onPress={cancelLink} busy={cancelling} />
+                <Button
+                  label="Keep link"
+                  variant="secondary"
+                  disabled={cancelling}
+                  onPress={() => {
+                    setConfirmCancel(false);
+                    setCancelError(null);
+                  }}
+                />
+              </View>
+            </View>
+          ) : null}
+          {cancelError ? (
+            <Text style={styles.error} accessibilityLiveRegion="polite">
+              {cancelError}
             </Text>
           ) : null}
         </View>
@@ -231,6 +295,9 @@ const styles = StyleSheet.create({
   stepTitle: { fontFamily: font.serif, fontSize: 20, lineHeight: 25, color: c.ink },
   stepBody: { fontSize: 15, lineHeight: 22 },
   link: { fontFamily: font.sans, fontSize: 13, color: c.link },
+  confirm: { paddingTop: space[3], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, gap: space[3] },
+  confirmText: { fontSize: 15, lineHeight: 22, color: c.ink },
+  error: { fontFamily: font.sansMedium, fontSize: 14, lineHeight: 20, color: c.ink },
   versionsTitle: { fontFamily: font.sansSemiBold, fontSize: 15, color: c.ink, marginBottom: space[1] },
   versionRow: {
     flexDirection: "row",

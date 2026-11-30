@@ -32,6 +32,9 @@ export function Questionnaire({ token }: { token: string }) {
   const supabase = useMemo(() => anonClient(), []);
   const [listing, setListing] = useState<Listing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Expired, or cancelled by the agent (both raise link_expired): a plain
+  // page, not an error.
+  const [inactive, setInactive] = useState(false);
   const [answers, setAnswers] = useState<Answers>({});
   const [step, setStep] = useState(-1); // -1 = intro, DOCS = photos and documents, CONFIRM = check and send, +1 = done
   const [saving, setSaving] = useState(false);
@@ -54,6 +57,7 @@ export function Questionnaire({ token }: { token: string }) {
 
   useEffect(() => {
     supabase.rpc("vendor_open", { p_token: token }).then(({ data, error }) => {
+      if (error?.message?.includes("link_expired")) return setInactive(true);
       if (error) return setLoadError(friendlyError(error.message));
       const l = data as Listing;
       setListing(l);
@@ -167,6 +171,16 @@ export function Questionnaire({ token }: { token: string }) {
     go(CONFIRM + 1);
   }
 
+  if (inactive) {
+    return (
+      <main className="page stack">
+        <LogoMark />
+        <h1>This link is no longer active.</h1>
+        <p>Ask your agent for a new one.</p>
+        <p className="muted">Any answers you saved are kept.</p>
+      </main>
+    );
+  }
   if (loadError) {
     return (
       <main className="page stack">

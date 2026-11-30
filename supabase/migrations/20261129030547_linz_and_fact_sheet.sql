@@ -1,15 +1,8 @@
--- CHR-37 LINZ address match + CHR-46 LINZ title data, and the public fact
--- sheet's new photo/plan and public-record sections (CHR-47, CHR-46).
-
 alter table public.listings
   add column if not exists linz_address_id bigint,
   add column if not exists lat double precision,
   add column if not exists lng double precision;
 
--- What LINZ returned for the listing's address: title, estate, parcel,
--- building footprint and (where the council is covered) rating valuation
--- facts. Written by the web server's LINZ route on the agent's behalf.
--- Owner names are never fetched.
 create table if not exists public.listing_linz (
   listing_id uuid primary key references public.listings(id) on delete cascade,
   address_id bigint not null,

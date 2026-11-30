@@ -1,8 +1,3 @@
--- Neighbourhood data pulled from public sources (school zones, bus stops,
--- nearby places). One row per listing. The lookup runs in the
--- `neighbourhood` edge function; it prints on the fact sheet only after the
--- agent has checked the matched location (checked_at).
-
 create table public.listing_neighbourhood (
   listing_id uuid primary key references public.listings(id) on delete cascade,
   lat double precision,
@@ -21,8 +16,6 @@ create policy "agent reads own listing neighbourhood"
   on public.listing_neighbourhood for select to authenticated
   using (exists (select 1 from public.listings l where l.id = listing_id and l.agent_id = (select auth.uid())));
 
--- Called by the edge function with the agent's own token. A fresh lookup
--- clears checked_at, so new data never prints before the agent looks at it.
 create or replace function public.agent_save_neighbourhood(
   p_listing_id uuid, p_lat double precision, p_lng double precision,
   p_matched_address text, p_query text, p_data jsonb)
@@ -62,7 +55,6 @@ revoke all on function public.agent_check_neighbourhood(uuid) from public, anon;
 grant execute on function public.agent_save_neighbourhood(uuid, double precision, double precision, text, text, jsonb) to authenticated;
 grant execute on function public.agent_check_neighbourhood(uuid) to authenticated;
 
--- The public fact sheet gains a `neighbourhood` key: only checked data.
 create or replace function public.public_fact_sheet(p_qr_token text)
 returns jsonb
 language sql stable security definer set search_path to ''
