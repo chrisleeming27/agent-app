@@ -10,7 +10,8 @@
   button { font-family: var(--font-sans); font-weight: 600; font-size: 16px; border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); cursor: pointer; }
   .primary { background: var(--brand); color: var(--surface); border: 1px solid var(--brand); }
   .primary:active { background: var(--brand-pressed); border-color: var(--brand-pressed); }
-  .secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  /* Outline uses ink-muted, not line: WCAG 1.4.11 needs 3:1 for a control edge (line is 1.3:1). */
+  .secondary { background: transparent; color: var(--ink); border: 1px solid var(--ink-muted); }
 </style>
 </head>
 <body>
