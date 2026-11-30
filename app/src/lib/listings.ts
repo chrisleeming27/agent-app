@@ -58,6 +58,25 @@ const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? "http://localhost:3000").rep
 
 export const questionnaireUrl = (token: string) => `${WEB_URL}/q/${token}`;
 export const factSheetUrl = (qrToken: string) => `${WEB_URL}/f/${qrToken}`;
+/** The agent's own way in: "#agent" tells the page not to count this browser's views (CHR-36). Never share this one. */
+export const agentFactSheetUrl = (qrToken: string) => `${factSheetUrl(qrToken)}#agent`;
+
+/** Buyer views of the public fact sheet (CHR-36), from agent_fact_sheet_stats. */
+export type FactSheetStats = { views: number; pdf_downloads: number; views_7d: number };
+
+const times = (n: number) => (n === 1 ? "once" : `${n} times`);
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "Viewed 34 times · 12 PDF downloads" and "5 in the last 7 days", or "No views yet". */
+export function describeStats(s: FactSheetStats): { headline: string; recent: string | null } {
+  if (s.views === 0 && s.pdf_downloads === 0) return { headline: "No views yet", recent: null };
+  const headline = [
+    s.views > 0 ? `Viewed ${times(s.views)}` : "Not viewed yet",
+    s.pdf_downloads > 0 ? plural(s.pdf_downloads, "PDF download", "PDF downloads") : "no PDF downloads",
+  ].join(" · ");
+  const recent = s.views > 0 ? (s.views_7d > 0 ? `${plural(s.views_7d, "view", "views")} in the last 7 days` : "No views in the last 7 days") : null;
+  return { headline, recent };
+}
 
 export const shortAddress = (l: Pick<Listing, "address_line" | "suburb" | "city">) =>
   [l.address_line, l.suburb ?? l.city].filter(Boolean).join(", ");

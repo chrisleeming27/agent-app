@@ -19,9 +19,52 @@ const listing = {
   vendor_confirmed_at: now, qr_token: "qr-test", signed_off_at: null,
   hazard_note: null, has_pending_review: false, created_at: now,
 };
+// CHR-36: two signed-off listings for the agent's view counts. "12 Tui Lane"
+// has views seeded from 10 days ago (so total and last-7-days differ);
+// "8 Kea Road" has none ("No views yet").
+const published = (id, address_line, qr_token) => ({
+  ...listing, id, address_line, suburb: "Thorndon", qr_token, status: "published",
+  signed_off_at: now, last_confirmed_at: now, published_at: now,
+});
+const listings = [
+  listing,
+  published("33333333-3333-3333-3333-333333333333", "12 Tui Lane", "qr-views"),
+  published("44444444-4444-4444-4444-444444444444", "8 Kea Road", "qr-quiet"),
+];
+const tenDaysAgo = Date.now() - 10 * 864e5;
+// Every token except "missing" is a live fact sheet in this mock; events are kept per token.
+const events = [
+  ...[1, 2, 3].map((i) => ({ token: "qr-views", kind: "view", visitor_key: null, at: tenDaysAgo + i })),
+  { token: "qr-views", kind: "pdf", visitor_key: null, at: tenDaysAgo + 9 },
+];
+const jwtSub = (auth) => {
+  try { return JSON.parse(Buffer.from((auth ?? "").replace(/^Bearer\s+/i, "").split(".")[1], "base64url").toString()).sub; } catch { return undefined; }
+};
 const agent = { id: "22222222-2222-2222-2222-222222222222", display_name: "Test Agent", license_number: "10012345", agency_name: "Example Realty", phone: "+64210000001" };
 
 const rpc = {
+  // Mirrors supabase/migrations/20261130090000_fact_sheet_views.sql.
+  record_fact_sheet_event: (b, req) => {
+    if (!["view", "pdf"].includes(b.p_kind)) return { __status: 400, code: "P0001", message: "bad_kind" };
+    if (b.p_qr_token === "missing") return false;
+    const owner = agent.id; // one agent owns every listing in this mock
+    if (jwtSub(req.headers.authorization) === owner) return false;
+    const cutoff = Date.now() - 30 * 60 * 1000;
+    if (b.p_visitor_key && events.some((e) => e.token === b.p_qr_token && e.kind === b.p_kind && e.visitor_key === b.p_visitor_key && e.at > cutoff)) return false;
+    events.push({ token: b.p_qr_token, kind: b.p_kind, visitor_key: b.p_visitor_key ?? null, at: Date.now() });
+    return true;
+  },
+  agent_fact_sheet_stats: (b) => {
+    const l = listings.find((x) => x.id === b.p_listing_id);
+    if (!l) return { __status: 400, code: "P0001", message: "not_your_listing" };
+    const mine = events.filter((e) => e.token === l.qr_token);
+    const weekAgo = Date.now() - 7 * 864e5;
+    return {
+      views: mine.filter((e) => e.kind === "view").length,
+      pdf_downloads: mine.filter((e) => e.kind === "pdf").length,
+      views_7d: mine.filter((e) => e.kind === "view" && e.at > weekAgo).length,
+    };
+  },
   vendor_open: () => ({ ...listing, status: "sent_to_vendor", agent_name: agent.display_name, agency_name: agent.agency_name, answers: [] }),
   vendor_save: () => null,
   vendor_documents: () => [],
@@ -32,7 +75,7 @@ const rpc = {
     agent_name: agent.display_name, agent_licence: agent.license_number, agency_name: agent.agency_name, facts,
   }),
 };
-const tables = { listings: [listing], facts, fact_amendments: [], vendor_links: [{ token: "vendor-test", expires_at: "2099-01-01T00:00:00Z", revoked_at: null }], agents: [agent] };
+const tables = { listings, facts, fact_amendments: [], vendor_links: [{ token: "vendor-test", expires_at: "2099-01-01T00:00:00Z", revoked_at: null }], agents: [agent] };
 
 http.createServer((req, res) => {
   const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "content-range" };
@@ -46,11 +89,21 @@ http.createServer((req, res) => {
     if (m) {
       const fn = rpc[m[1]];
       if (!fn) return send(200, null); // writes from the agent app: pretend success
-      return send(200, fn(body ? JSON.parse(body) : {}));
+      const out = fn(body ? JSON.parse(body) : {}, req);
+      if (out && typeof out === "object" && out.__status) { const { __status, ...err } = out; return send(__status, err); }
+      return send(200, out);
+    }
+    // Test-only: the raw events recorded for one token, so e2e tests can check counts.
+    if (url.pathname === "/__test/fact-sheet-events") {
+      return send(200, events.filter((e) => e.token === url.searchParams.get("token")).map(({ kind, visitor_key }) => ({ kind, visitor_key })));
     }
     const t = url.pathname.match(/^\/rest\/v1\/(\w+)/);
     if (t) {
-      const rows = tables[t[1]] ?? [];
+      let rows = tables[t[1]] ?? [];
+      // Apply eq filters on columns the mock rows actually have (e.g. listings?id=eq.…).
+      for (const [k, v] of url.searchParams) {
+        if (v.startsWith("eq.") && rows.some((r) => k in r)) rows = rows.filter((r) => String(r[k]) === v.slice(3));
+      }
       if (req.method !== "GET" && req.method !== "HEAD") return send(201, rows.slice(0, 1)[0] ?? {});
       const single = (req.headers.accept ?? "").includes("vnd.pgrst.object");
       return send(200, single ? rows[0] ?? null : rows, { "content-range": `0-${rows.length - 1}/${rows.length}` });
