@@ -4,9 +4,13 @@ import { color, font, radius } from "@/theme/tokens";
 
 // design/design-system/components/SourceTag. Brass appears only here, for
 // "Confirmed by agent".
-export function SourceTag({ label }: { label: string }) {
+export function SourceTag({ label, record }: { label: string; record?: boolean }) {
   const dot =
-    label === "Confirmed by agent" ? color.light.accent : label === "Public record" ? color.light.link : color.light.inkMuted;
+    label === "Confirmed by agent"
+      ? color.light.accent
+      : label === "Public record" || record
+        ? color.light.link
+        : color.light.inkMuted;
   return (
     <View style={styles.tag}>
       <View style={[styles.dot, { backgroundColor: dot }]} />

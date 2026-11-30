@@ -46,7 +46,7 @@ test.describe("axe: no serious or critical issues", () => {
     const confirmHeading = page.getByRole("heading", { level: 1, name: "Check and send to your agent" });
     for (let i = 0; i < 12 && !(await confirmHeading.isVisible()); i++) {
       const current = await page.getByRole("heading", { level: 1 }).textContent();
-      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.getByRole("button", { name: /^(Save and continue|Continue)$/ }).click();
       await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(current ?? "");
     }
     await expect(confirmHeading).toBeFocused();

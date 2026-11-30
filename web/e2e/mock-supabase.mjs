@@ -24,6 +24,7 @@ const agent = { id: "22222222-2222-2222-2222-222222222222", display_name: "Test 
 const rpc = {
   vendor_open: () => ({ ...listing, status: "sent_to_vendor", agent_name: agent.display_name, agency_name: agent.agency_name, answers: [] }),
   vendor_save: () => null,
+  vendor_documents: () => [],
   vendor_submit: () => null,
   public_fact_sheet: (b) => b.p_qr_token === "missing" ? null : ({
     ...listing, linz_title_ref: "WN12A/345", last_confirmed_at: now,

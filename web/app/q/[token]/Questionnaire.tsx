@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { LogoMark } from "@/components/LogoMark";
+import { Documents } from "./Documents";
 import { anonClient, friendlyError } from "@/lib/supabase/anon";
 import {
   type Answer,
@@ -32,7 +33,7 @@ export function Questionnaire({ token }: { token: string }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
-  const [step, setStep] = useState(-1); // -1 = intro, sections.length = confirm, +1 = done
+  const [step, setStep] = useState(-1); // -1 = intro, DOCS = photos and documents, CONFIRM = check and send, +1 = done
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmingUnsure, setConfirmingUnsure] = useState<string | null>(null);
@@ -61,6 +62,10 @@ export function Questionnaire({ token }: { token: string }) {
   }, [supabase, token]);
 
   const sections = useMemo(() => sectionsFor(listing?.property_type), [listing?.property_type]);
+  // Steps: -1 intro, 0..n-1 question sections, then photos & documents, then confirm, then done.
+  const DOCS = sections.length;
+  const CONFIRM = sections.length + 1;
+  const totalSteps = sections.length + 1;
   // After sign-off the vendor can still change answers; changes go to the agent
   // to approve, and buyers keep seeing the approved version meanwhile.
   const afterSignOff = listing?.status === "published";
@@ -159,7 +164,7 @@ export function Questionnaire({ token }: { token: string }) {
     const { error } = await supabase.rpc("vendor_submit", { p_token: token });
     setSaving(false);
     if (error) return setSaveError(friendlyError(error.message));
-    go(sections.length + 1);
+    go(CONFIRM + 1);
   }
 
   if (loadError) {
@@ -220,7 +225,7 @@ export function Questionnaire({ token }: { token: string }) {
   }
 
   // ------------------------------------------------------------ done
-  if (step > sections.length) {
+  if (step > CONFIRM) {
     return (
       <main className="page stack">
         <LogoMark size={32} />
@@ -235,8 +240,31 @@ export function Questionnaire({ token }: { token: string }) {
     );
   }
 
+  // ------------------------------------------------------------ photos & documents
+  if (step === DOCS) {
+    return (
+      <main className="page">
+        <div className="small muted" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <span>Step {DOCS + 1} of {totalSteps} · Photos and documents</span>
+          <span>{listing.address_line}</span>
+        </div>
+        <div className="progress" aria-hidden="true">
+          <div style={{ width: `${((DOCS + 1) / (totalSteps + 1)) * 100}%` }} />
+        </div>
+        <h1 ref={headingRef} tabIndex={-1} style={{ marginTop: 20 }}>Photos and documents</h1>
+        <Documents supabase={supabase} token={token} afterSignOff={afterSignOff} />
+        <div className="bar no-print">
+          <div className="bar-inner">
+            <button className="btn btn-secondary" onClick={() => go((s) => s - 1)}>Back</button>
+            <button className="btn btn-primary" onClick={next}>Continue</button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   // ------------------------------------------------------------ confirm
-  if (step === sections.length) {
+  if (step === CONFIRM) {
     const unsure = sections.flatMap((s) => s.questions).filter((q) => answers[q.key]?.not_sure);
     const blank = sections.flatMap((sec, si) =>
       sec.questions
@@ -302,12 +330,12 @@ export function Questionnaire({ token }: { token: string }) {
             onClick={() => go(-1)} style={{ lineHeight: 0 }}>
             <LogoMark size={22} />
           </button>
-          Step {step + 1} of {sections.length} · {section.title}
+          Step {step + 1} of {totalSteps} · {section.title}
         </span>
         <span>{listing.address_line}</span>
       </div>
       <div className="progress" aria-hidden="true">
-        <div style={{ width: `${((step + 1) / (sections.length + 1)) * 100}%` }} />
+        <div style={{ width: `${((step + 1) / (totalSteps + 1)) * 100}%` }} />
       </div>
       <h1 ref={headingRef} tabIndex={-1} style={{ marginTop: 20 }}>{section.title}</h1>
       {section.intro && <p className="small muted" style={{ marginTop: 8 }}>{section.intro}</p>}

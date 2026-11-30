@@ -12,7 +12,9 @@ import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Chips } from "@/components/Chips";
+import { NeighbourhoodReview } from "@/components/NeighbourhoodReview";
 import { Screen, TopBar } from "@/components/Screen";
+import { ListingExtras } from "@/components/ListingExtras";
 import { SourceTag } from "@/components/SourceTag";
 import { Body, Button, Field, Heading } from "@/components/ui";
 import { type Amendment, LISTING_COLUMNS, type Listing } from "@/lib/listings";
@@ -230,6 +232,26 @@ export default function Review() {
             </View>
           );
         })}
+
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Neighbourhood
+        </Text>
+        <NeighbourhoodReview
+          listingId={listing.id}
+          address={[listing.address_line, listing.suburb, listing.city, "New Zealand"].filter(Boolean).join(", ")}
+          linzPoint={
+            listing.lat != null && listing.lng != null && listing.linz_address_id
+              ? { lat: listing.lat, lng: listing.lng, label: [listing.address_line, listing.suburb, listing.city].filter(Boolean).join(", ") }
+              : null
+          }
+        />
+
+        <ListingExtras
+          listingId={listing.id}
+          addressId={listing.linz_address_id}
+          propertyType={listing.property_type}
+          yearBuilt={answers.year_built?.value ?? null}
+        />
 
         {confirmSignOff && (!published || update) ? (
           <Body style={{ marginTop: space[5], color: c.ink }}>
