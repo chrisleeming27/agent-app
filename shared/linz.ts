@@ -74,6 +74,19 @@ export function titleKind(t: LinzTitle, estates: LinzEstate[]): string {
   return t.type ?? "Unknown";
 }
 
+/** The listing's title kind for deciding which questions apply (CHR-52), or
+ * null when the listing isn't matched to LINZ. Any unit title among the
+ * titles wins; "Freehold" only when every title is plain freehold (not a
+ * cross lease). Never shown to the vendor. */
+export function listingTitleKind(d: Pick<LinzData, "titles" | "estates"> | null | undefined): string | null {
+  const titles = d?.titles ?? [];
+  if (!titles.length) return null;
+  const kinds = titles.map((t) => titleKind(t, d?.estates ?? []));
+  if (kinds.includes("Unit title")) return "Unit title";
+  if (kinds.every((k) => k === "Freehold")) return "Freehold";
+  return kinds[0];
+}
+
 /** Rows for the review screen and the fact sheet. agentOnly rows (valuations) never print. */
 export function linzRows(d: LinzData): LinzRow[] {
   const rows: LinzRow[] = [];

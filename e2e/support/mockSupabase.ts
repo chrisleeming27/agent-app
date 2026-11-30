@@ -50,7 +50,17 @@ function vendorOpen(db: MockDb, token: string) {
   const answers = (db.facts ?? [])
     .filter((f) => f.listing_id === listing.id)
     .map(({ field_key, value, not_sure, not_sure_confirmed }) => ({ field_key, value, not_sure, not_sure_confirmed }));
-  return { status: 200, body: { ...listing, agent_name: "Test Agent", agency_name: null, answers } };
+  // CHR-52: the title fields from listing_linz, as the real vendor_open returns them.
+  const linz = db.listing_linz?.find((z) => z.listing_id === listing.id)?.data as
+    | { titles: Row[]; estates: Row[] }
+    | undefined;
+  const linz_title = linz
+    ? {
+        titles: linz.titles.map(({ title_no, type, estate_description, shared_extent }) => ({ title_no, type, estate_description, shared_extent: shared_extent ?? false })),
+        estates: linz.estates.map(({ title_no, type }) => ({ title_no, type })),
+      }
+    : null;
+  return { status: 200, body: { ...listing, agent_name: "Test Agent", agency_name: null, answers, linz_title } };
 }
 
 function fakeSession() {

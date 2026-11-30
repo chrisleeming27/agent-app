@@ -19,6 +19,7 @@ import { SourceTag } from "@/components/SourceTag";
 import { Body, Button, Field, Heading } from "@/components/ui";
 import { type Amendment, LISTING_COLUMNS, type Listing } from "@/lib/listings";
 import { supabase } from "@/lib/supabase";
+import { type LinzData, listingTitleKind } from "@/shared/linz";
 import {
   type Answer,
   type Question,
@@ -37,6 +38,8 @@ export default function Review() {
   const [listing, setListing] = useState<Listing | null>(null);
   const [liveAnswers, setAnswers] = useState<Answers>({});
   const [amendments, setAmendments] = useState<Amendment[]>([]);
+  // CHR-52: the LINZ title decides whether the body corporate questions apply.
+  const [titleKind, setTitleKind] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [hazardNote, setHazardNote] = useState("");
   const [confirmSignOff, setConfirmSignOff] = useState(false);
@@ -44,11 +47,13 @@ export default function Review() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [{ data: l }, { data: facts }, { data: am }] = await Promise.all([
+    const [{ data: l }, { data: facts }, { data: am }, { data: z }] = await Promise.all([
       supabase.from("listings").select(LISTING_COLUMNS).eq("id", id).single(),
       supabase.from("facts").select("field_key, value, not_sure, not_sure_confirmed, source, confirmed_by_agent").eq("listing_id", id),
       supabase.from("fact_amendments").select("id, field_key, old_value, old_not_sure, value, not_sure").eq("listing_id", id).eq("status", "pending"),
+      supabase.from("listing_linz").select("data").eq("listing_id", id).maybeSingle(),
     ]);
+    setTitleKind(listingTitleKind((z?.data as LinzData | undefined) ?? null));
     const lst = l as Listing;
     setListing(lst);
     setHazardNote((prev) => prev || lst?.hazard_note || "");
@@ -78,7 +83,7 @@ export default function Review() {
     }
     return merged;
   }, [liveAnswers, amendments]);
-  const sections = useMemo(() => sectionsFor(listing?.property_type), [listing?.property_type]);
+  const sections = useMemo(() => sectionsFor(listing?.property_type, titleKind), [listing?.property_type, titleKind]);
   const prompts = useMemo(() => riskPrompts(answers), [answers]);
   const followUps = sections
     .flatMap((s) => s.questions)

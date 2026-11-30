@@ -11,6 +11,7 @@ import {
   isVisible,
   sectionsFor,
 } from "@/lib/shared/questions";
+import { type LinzEstate, type LinzTitle, listingTitleKind } from "@/lib/shared/linz";
 
 type Listing = {
   address_line: string;
@@ -24,6 +25,9 @@ type Listing = {
   agency_name: string | null;
   answers: Answer[];
   pending_count?: number;
+  // CHR-52: just enough of the LINZ title to decide which questions apply.
+  // Null when the listing isn't matched to LINZ. Never shown to the vendor.
+  linz_title?: { titles: LinzTitle[]; estates: LinzEstate[] } | null;
 };
 
 type Answers = Record<string, Answer | undefined>;
@@ -65,7 +69,8 @@ export function Questionnaire({ token }: { token: string }) {
     });
   }, [supabase, token]);
 
-  const sections = useMemo(() => sectionsFor(listing?.property_type), [listing?.property_type]);
+  const titleKind = useMemo(() => listingTitleKind(listing?.linz_title), [listing?.linz_title]);
+  const sections = useMemo(() => sectionsFor(listing?.property_type, titleKind), [listing?.property_type, titleKind]);
   // Steps: -1 intro, 0..n-1 question sections, then photos & documents, then confirm, then done.
   const DOCS = sections.length;
   const CONFIRM = sections.length + 1;

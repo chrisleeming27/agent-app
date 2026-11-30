@@ -123,12 +123,28 @@ export function kindFor(propertyType: string | null | undefined): PropertyKind {
   return propertyType === "apartment" || propertyType === "townhouse" ? "apartment" : "house";
 }
 
-export function sectionsFor(propertyType: string | null | undefined): Section[] {
-  const kind = kindFor(propertyType);
-  return SECTIONS.map((s) => ({
-    ...s,
-    questions: s.questions.filter((q) => !q.appliesTo || q.appliesTo.includes(kind)),
-  })).filter((s) => s.questions.length > 0);
+// Body corporate questions follow the LINZ title when there is one (CHR-52).
+export const BODY_CORPORATE_KEYS = ["body_corporate", "bc_levies", "building_issues", "building_issues_details"];
+
+/** Does this question apply? `titleKind` is listingTitleKind() from linz.ts:
+ * null when the listing isn't matched to LINZ, so the property type decides.
+ * A plain freehold title hides the body corporate questions; a unit title
+ * shows them whatever the property type. Other questions follow the property type. */
+export function appliesTo(q: Question, propertyType: string | null | undefined, titleKind?: string | null): boolean {
+  if (BODY_CORPORATE_KEYS.includes(q.key)) {
+    if (titleKind === "Unit title") return true;
+    if (titleKind === "Freehold") return false;
+  }
+  return !q.appliesTo || q.appliesTo.includes(kindFor(propertyType));
+}
+
+export function sectionsFor(propertyType: string | null | undefined, titleKind?: string | null): Section[] {
+  return SECTIONS.map((s) => {
+    const questions = s.questions.filter((q) => appliesTo(q, propertyType, titleKind));
+    // A freehold townhouse keeps "shared walls" but has no body corporate.
+    const title = s.id === "building" && !questions.some((q) => BODY_CORPORATE_KEYS.includes(q.key)) ? "Building" : s.title;
+    return { ...s, title, questions };
+  }).filter((s) => s.questions.length > 0);
 }
 
 export const QUESTION_BY_KEY: Record<string, Question> = Object.fromEntries(
