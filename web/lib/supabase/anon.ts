@@ -12,7 +12,7 @@ export function anonClient() {
 
 export function friendlyError(message: string | undefined): string {
   if (!message) return "Something didn't save. Check your connection and try again.";
-  if (message.includes("link_expired")) return "This link has expired. Ask your agent to send a new one. Your answers so far are saved.";
+  if (message.includes("link_expired")) return "This link is no longer active. Ask your agent for a new one. Your answers so far are saved.";
   if (message.includes("link_invalid")) return "This link isn't valid. Check you've opened the whole link from your agent's message.";
   if (message.includes("file_too_big")) return "That file is over 20 MB. Try a smaller photo, or a PDF with fewer pages.";
   if (message.includes("file_type_not_allowed")) return "That file type can't be added. Upload a JPG, PNG, HEIC or PDF.";
