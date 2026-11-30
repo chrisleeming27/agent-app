@@ -123,14 +123,17 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
         className={`sheet-head stack${branding.color ? " branded" : ""}`}
         style={branding.color ? { borderBottomColor: branding.color } : undefined}
       >
-        {branding.logoUrl && (
-          // Always an <img>, never inlined: an SVG logo can't run anything this way.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="agency-logo" src={branding.logoUrl} alt={sheet.agency_name ? `${sheet.agency_name} logo` : "Agency logo"} />
-        )}
-        <div className="credit">
-          <LogoMark size={20} />
-          <span>Property fact sheet</span>
+        {/* Letterhead row: our credit on the left, the agency's logo on the right. */}
+        <div className="sheet-top">
+          <div className="credit">
+            <LogoMark size={20} />
+            <span>Property fact sheet</span>
+          </div>
+          {branding.logoUrl && (
+            // Always an <img>, never inlined: an SVG logo can't run anything this way.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="agency-logo" src={branding.logoUrl} alt={sheet.agency_name ? `${sheet.agency_name} logo` : "Agency logo"} />
+          )}
         </div>
         <h1>{sheet.address_line}</h1>
         <p className="muted">{[sheet.suburb, sheet.city].filter(Boolean).join(", ")}</p>
