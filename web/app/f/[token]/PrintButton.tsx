@@ -2,17 +2,20 @@
 
 import { useEffect } from "react";
 
+import { recordPdfDownload } from "./FactSheetEvents";
+
 function openAll() {
   document.querySelectorAll("details.fold").forEach((d) => d.setAttribute("open", ""));
 }
 
-export function PrintButton() {
+export function PrintButton({ token }: { token: string }) {
   return (
     <button
       className="btn btn-secondary"
       style={{ width: "100%" }}
       onClick={() => {
         openAll();
+        recordPdfDownload(token);
         window.print();
       }}
     >
