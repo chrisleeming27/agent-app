@@ -1,15 +1,3 @@
--- CHR-29 vendor uploads + CHR-47 photos and plans on the public fact sheet.
---
--- Uploads go to a private bucket. A vendor has no account, so an upload is a
--- two-step capability: vendor_begin_upload(token, ...) checks the vendor link
--- and reserves a random object path; the storage policy lets anon write only
--- to a reserved, still-pending path for 30 minutes; vendor_finish_upload marks
--- it uploaded once the object exists.
---
--- The agent chooses which photos and plans buyers see (show_publicly,
--- public_order). That choice goes live at sign-off (published,
--- published_order), the same way answer changes do.
-
 create table public.listing_documents (
   id uuid primary key default gen_random_uuid(),
   listing_id uuid not null references public.listings(id) on delete cascade,
@@ -41,8 +29,6 @@ values ('listing-documents', 'listing-documents', false, 20971520,
         array['image/jpeg', 'image/png', 'image/heic', 'image/heif', 'application/pdf'])
 on conflict (id) do nothing;
 
--- Storage policies run as the caller, and anon can't read listing_documents,
--- so the checks go through security-definer helpers that answer yes/no only.
 create or replace function public._upload_path_reserved(p_name text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
@@ -65,12 +51,10 @@ language sql stable security definer set search_path = '' as $$
   );
 $$;
 
--- Vendor (anon): may write only to a path reserved by vendor_begin_upload in the last 30 minutes.
 create policy "vendor uploads to a reserved path" on storage.objects
   for insert to anon
   with check (bucket_id = 'listing-documents' and public._upload_path_reserved(name));
 
--- Agent: reads files on their own listings.
 create policy "agent reads own listing files" on storage.objects
   for select to authenticated
   using (
@@ -83,12 +67,9 @@ create policy "agent reads own listing files" on storage.objects
     )
   );
 
--- Buyers (anon): only photos and plans the agent published, on a published listing.
 create policy "anyone reads published photos and plans" on storage.objects
   for select to anon, authenticated
   using (bucket_id = 'listing-documents' and public._document_path_public(name));
-
--- ---------------------------------------------------------------- vendor
 
 create or replace function public.vendor_begin_upload(
   p_token text, p_doc_type text, p_name text, p_mime text, p_size integer, p_with_thumb boolean default false
@@ -130,13 +111,11 @@ begin
   if not exists (select 1 from storage.objects o where o.bucket_id = 'listing-documents' and o.name = v_doc.storage_path) then
     raise exception 'upload_missing';
   end if;
-  -- A thumbnail that never arrived is dropped rather than left dangling.
   update public.listing_documents
     set status = 'uploaded',
         thumb_path = case when exists (select 1 from storage.objects o where o.bucket_id = 'listing-documents' and o.name = v_doc.thumb_path)
                           then v_doc.thumb_path end
     where id = p_id;
-  -- After sign-off, a new upload is something for the agent to look at.
   update public.listings set has_pending_review = true where id = v_listing and status = 'published';
   return jsonb_build_object('id', p_id);
 end;
@@ -163,7 +142,6 @@ begin
   select * into v_doc from public.listing_documents where id = p_id and listing_id = v_listing and removed_at is null;
   if not found then raise exception 'upload_not_found'; end if;
   if v_doc.published then
-    -- Buyers keep seeing it until the agent signs off again.
     update public.listing_documents set removal_requested_at = now() where id = p_id;
     update public.listings set has_pending_review = true where id = v_listing;
     return jsonb_build_object('id', p_id, 'pending', true);
@@ -172,8 +150,6 @@ begin
   return jsonb_build_object('id', p_id, 'pending', false);
 end;
 $$;
-
--- ---------------------------------------------------------------- agent
 
 create or replace function public.agent_set_document_public(p_id uuid, p_show boolean) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -208,7 +184,6 @@ begin
 end;
 $$;
 
--- Sign-off now also publishes the photo/plan selection and applies removals.
 create or replace function public.agent_sign_off(p_listing_id uuid, p_hazard_note text default null)
 returns public.listings
 language plpgsql security definer set search_path = '' as $$

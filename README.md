@@ -41,10 +41,46 @@ vendor links, furniture marketplace) and row-level security. The pilot loop is b
 
 ## Backend
 
-Supabase project `know-my-home`, Sydney region (`ap-southeast-2`). Schema
-and RLS policies are applied as migrations via the Supabase MCP connector,
-not checked into this repo yet as SQL files — that's a good next step
-once the schema settles down.
+Supabase project `know-my-home`, Sydney region (`ap-southeast-2`). The
+schema, functions, RLS policies and storage bucket live in
+`supabase/migrations/` as SQL files, one per change, in the order they were
+applied to the live project (file names match its migration history).
+`supabase/config.toml` is the local-stack config.
+
+### Run the database locally
+
+Needs Docker and the Supabase CLI (`npx supabase`).
+
+```sh
+npx supabase start      # first run pulls the images, then applies every migration
+npx supabase db reset   # wipe the local database and re-apply all migrations
+npx supabase status     # prints the local API URL and anon key
+```
+
+Then point the apps at it: in `app/.env` set `EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321`
+and `EXPO_PUBLIC_SUPABASE_ANON_KEY` to the anon key from `supabase status`, and
+the same two values as `NEXT_PUBLIC_…` in `web/.env.local`.
+
+Local sign-in: phone auth is on and no SMS is sent. The test mobile
+**021 000 0001** always accepts the code **123456** (`[auth.sms.test_otp]` in
+`config.toml`). It is a made-up number and works only on the local stack.
+
+### Adding a database change
+
+1. `npx supabase migration new short_name` creates
+   `supabase/migrations/<timestamp>_short_name.sql`. Write the SQL there.
+   Never edit a migration that has already been applied to the live project;
+   add a new one instead.
+2. `npx supabase db reset` locally and check the app still works.
+3. Commit the migration with the code that needs it, so the policy or
+   function change is reviewed in the pull request.
+4. After merge, apply the same file to the live project (Supabase MCP
+   `apply_migration` with the same name, or `npx supabase db push`), so the
+   live history and this folder stay in step.
+
+Keep secrets and real people's data out of migrations and `config.toml`; use
+`env(...)` for anything secret. If you change the live database by hand in the
+dashboard, capture it as a migration file straight away.
 
 API keys for Claude, LINZ and Cotality are server-side secrets only. They
 run in Next.js server components/route handlers (`web/lib/supabase/server.ts`
