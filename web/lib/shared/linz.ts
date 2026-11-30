@@ -46,6 +46,21 @@ export type LinzValuation = {
   land_value: number | null;
 };
 
+/** Ground height and slope from LINZ LiDAR (CHR-48). Missing on lookups saved before CHR-48. */
+export type LinzElevation =
+  | {
+      status: "ok";
+      height_m: number; // at the address point, metres above sea level (NZVD2016)
+      slope_deg: number; // plane fitted across the parcel
+      aspect_deg: number; // downhill bearing, degrees clockwise from north
+      aspect: string | null; // "north", "south-west"...; null when the section is flat
+      survey: string; // "Wellington - Wellington City LiDAR 1m DEM (2025)"
+      samples: number;
+      sampled: "parcel" | "around_address";
+    }
+  | { status: "no_coverage" } // no LiDAR survey covers this address
+  | { status: "failed" }; // LINZ didn't answer; Refresh from LINZ tries again
+
 export type LinzData = {
   address: LinzAddress;
   location: { lat: number; lng: number };
@@ -54,6 +69,7 @@ export type LinzData = {
   parcels: LinzParcel[];
   building: { footprint_m2: number; source: string | null } | null;
   valuation: LinzValuation | null;
+  elevation?: LinzElevation;
   retrieved_at: string;
 };
 
@@ -73,6 +89,15 @@ export function titleKind(t: LinzTitle, estates: LinzEstate[]): string {
   if ((t.type ?? "").toLowerCase() === "leasehold") return "Leasehold";
   return t.type ?? "Unknown";
 }
+
+/** Plain label for a slope, from the rounded degrees. */
+export function slopeLabel(deg: number): string {
+  const d = Math.round(deg);
+  return d <= 2 ? "flat" : d <= 7 ? "gentle" : d <= 15 ? "moderate" : "steep";
+}
+
+/** Where the LiDAR survey name goes, e.g. "Wellington City LiDAR 1m DEM (2025)". */
+const surveyName = (s: string) => s.replace(/^[^-]+ - (?=.*LiDAR)/, "");
 
 /** Rows for the review screen and the fact sheet. agentOnly rows (valuations) never print. */
 export function linzRows(d: LinzData): LinzRow[] {
@@ -98,6 +123,15 @@ export function linzRows(d: LinzData): LinzRow[] {
       value: `About ${m2(d.building.footprint_m2)}`,
       note: d.building.source ? `Traced from ${d.building.source}` : "Traced from aerial photos",
     });
+  }
+  const e = d.elevation;
+  if (e?.status === "ok") {
+    const note = `LINZ LiDAR: ${surveyName(e.survey)}`;
+    rows.push({ key: "elevation", label: "Height above sea level", value: `About ${Math.round(e.height_m)} m`, note: `${note}, at the address point` });
+    const deg = Math.round(e.slope_deg);
+    const label = slopeLabel(e.slope_deg);
+    rows.push({ key: "slope", label: "Slope of the section", value: `${deg}° (${label})`, note: e.sampled === "parcel" ? `${note}, average across the land parcel` : `${note}, average around the address point` });
+    if (e.aspect) rows.push({ key: "aspect", label: "Slope faces", value: e.aspect[0].toUpperCase() + e.aspect.slice(1), note });
   }
   const v = d.valuation;
   if (v) {

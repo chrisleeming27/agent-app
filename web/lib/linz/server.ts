@@ -11,10 +11,11 @@
 //   layer-101290  NZ Building Outlines
 //   table-114085  NZ Properties: National District Valuation Roll (some councils only)
 //   tables 105617/105618/105619/105636 decode the roll's codes
+// Elevation (CHR-48) comes from LINZ Basemaps, not the Data Service: see elevationFor().
 // Deliberately not used: any "Including Owners" layer or NZ Properties: Ownership.
 // Import this only from route handlers or server components.
 
-import type { LinzAddress, LinzData, LinzEstate, LinzParcel, LinzTitle, LinzValuation } from "@/lib/shared/linz";
+import type { LinzAddress, LinzData, LinzElevation, LinzEstate, LinzParcel, LinzTitle, LinzValuation } from "@/lib/shared/linz";
 
 type Feature = { properties: Record<string, unknown>; geometry?: { type: string; coordinates: unknown } | null };
 
@@ -152,7 +153,7 @@ export async function lookupProperty(addressId: number): Promise<LinzData> {
   let parcelFeatures: Feature[] = [];
   if (titleNos.length === 0) {
     // No property record: fall back to the parcel under the address point.
-    parcelFeatures = await wfs("layer-50772", { count: "3", cql_filter: `INTERSECTS(shape,${point})` }).catch(() => []);
+    parcelFeatures = await wfs("layer-50772", { count: "3", srsName: "EPSG:4326", cql_filter: `INTERSECTS(shape,${point})` }).catch(() => []);
     titleNos = parcelFeatures.flatMap((p) => String(p.properties.titles ?? "").split(",").map((s) => s.trim()).filter(Boolean));
   }
   titleNos = [...new Set(titleNos)].slice(0, 6);
@@ -164,7 +165,7 @@ export async function lookupProperty(addressId: number): Promise<LinzData> {
     parcelFeatures.length
       ? Promise.resolve(parcelFeatures)
       : titleNos.length
-        ? wfs("layer-50772", { count: "5", cql_filter: titleNos.map((t) => `titles LIKE '%${t.replace(/'/g, "''").replace(/[%_]/g, "")}%'`).join(" OR ") }).catch(() => [])
+        ? wfs("layer-50772", { count: "5", srsName: "EPSG:4326", cql_filter: titleNos.map((t) => `titles LIKE '%${t.replace(/'/g, "''").replace(/[%_]/g, "")}%'`).join(" OR ") }).catch(() => [])
         : [],
     wfs("layer-101290", { count: "3", srsName: "EPSG:2193", cql_filter: `DWITHIN(shape,${point},8,meters)` }).catch(() => []),
     valuationFor(unitIds).catch(() => null),
@@ -195,6 +196,15 @@ export async function lookupProperty(addressId: number): Promise<LinzData> {
   const outlines = buildingF.map((f) => ({ area: polygonArea(f.geometry), source: str(f.properties.capture_source_name) })).sort((a, b) => b.area - a.area);
   const building = outlines[0] && outlines[0].area > 10 ? { footprint_m2: Math.round(outlines[0].area), source: outlines[0].source } : null;
 
+  // Slope and height (CHR-48). A failure here never fails the rest of the lookup.
+  const basemapsKey = process.env.LINZ_BASEMAPS_KEY;
+  const elevation: LinzElevation = basemapsKey
+    ? await elevationFor(address, parcelF.flatMap((f) => toPolygons(f.geometry)), address.territorial_authority, basemapsKey).catch((e) => {
+        console.error("linz elevation", String(e));
+        return { status: "failed" as const };
+      })
+    : (console.error("linz elevation: LINZ_BASEMAPS_KEY is not set"), { status: "failed" });
+
   return {
     address,
     location: { lat: address.lat, lng: address.lng },
@@ -203,6 +213,216 @@ export async function lookupProperty(addressId: number): Promise<LinzData> {
     parcels,
     building,
     valuation,
+    elevation,
     retrieved_at: new Date().toISOString(),
+  };
+}
+
+// ---------------------------------------------------------------- Elevation (CHR-48)
+// Ground height and slope from the LINZ 1m LiDAR DEMs, read from LINZ Basemaps'
+// elevation tiles ("terrain-rgb" PNGs: height = -10000 + (R*65536 + G*256 + B) / 10
+// metres, NZVD2016). Needs a Basemaps API key in LINZ_BASEMAPS_KEY; that's a
+// different key from the LINZ Data Service one. The survey name comes from the
+// tile set's public attribution list (no key).
+
+const BASEMAPS = "https://basemaps.linz.govt.nz/v1/tiles/elevation/WebMercatorQuad";
+type Ring = number[][]; // [lng, lat] pairs
+type Polygon = Ring[]; // outer ring first, then holes
+
+const inRing = (lng: number, lat: number, ring: Ring) => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+const inPolygons = (lng: number, lat: number, polys: Polygon[]) =>
+  polys.some((p) => p[0] && inRing(lng, lat, p[0]) && !p.slice(1).some((h) => inRing(lng, lat, h)));
+
+/** Polygons from a GeoJSON geometry in [lng, lat]. LINZ WFS can answer EPSG:4326 as [lat, lng]; swap if so. */
+export function toPolygons(g: Feature["geometry"]): Polygon[] {
+  if (!g) return [];
+  const polys = g.type === "MultiPolygon" ? (g.coordinates as Polygon[]) : g.type === "Polygon" ? [g.coordinates as Polygon] : [];
+  const first = polys[0]?.[0]?.[0];
+  if (first && first[0] < 0 && first[1] > 0) return polys.map((p) => p.map((r) => r.map(([a, b]) => [b, a])));
+  return polys;
+}
+
+/** Minimal PNG reader for Basemaps tiles: 8-bit RGB or RGBA, not interlaced. */
+export async function decodePng(bytes: Uint8Array): Promise<{ width: number; height: number; channels: number; pixels: Uint8Array }> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let width = 0, height = 0, channels = 0;
+  const idat: Uint8Array[] = [];
+  for (let o = 8; o + 8 <= bytes.length; ) {
+    const len = view.getUint32(o);
+    const type = String.fromCharCode(...bytes.subarray(o + 4, o + 8));
+    const data = bytes.subarray(o + 8, o + 8 + len);
+    if (type === "IHDR") {
+      width = view.getUint32(o + 8);
+      height = view.getUint32(o + 12);
+      const colorType = data[9];
+      if (data[8] !== 8 || data[12] !== 0 || (colorType !== 2 && colorType !== 6)) throw new LinzError("unsupported_png");
+      channels = colorType === 6 ? 4 : 3;
+    } else if (type === "IDAT") idat.push(data);
+    else if (type === "IEND") break;
+    o += 12 + len;
+  }
+  if (!width || !idat.length) throw new LinzError("bad_png");
+  const joined = new Uint8Array(idat.reduce((n, d) => n + d.length, 0));
+  idat.reduce((at, d) => (joined.set(d, at), at + d.length), 0);
+  const raw = new Uint8Array(await new Response(new Blob([joined]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  const stride = width * channels;
+  const px = new Uint8Array(height * stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const v = raw[y * (stride + 1) + 1 + x];
+      const a = x >= channels ? px[y * stride + x - channels] : 0;
+      const b = y ? px[(y - 1) * stride + x] : 0;
+      const c = x >= channels && y ? px[(y - 1) * stride + x - channels] : 0;
+      let p = 0;
+      if (filter === 1) p = a;
+      else if (filter === 2) p = b;
+      else if (filter === 3) p = (a + b) >> 1;
+      else if (filter === 4) {
+        const e = a + b - c, pa = Math.abs(e - a), pb = Math.abs(e - b), pc = Math.abs(e - c);
+        p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      px[y * stride + x] = (v + p) & 255;
+    }
+  }
+  return { width, height, channels, pixels: px };
+}
+
+const tileXY = (lng: number, lat: number, z: number) => {
+  const n = 2 ** z;
+  const s = Math.sin((lat * Math.PI) / 180);
+  return [((lng + 180) / 360) * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
+};
+
+const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+
+export type Attribution = {
+  collections: { id: string; title: string; summaries?: { "linz:priority"?: number[] } }[];
+  features: { collection: string; geometry: { type: string; coordinates: unknown } }[];
+};
+
+/** The LiDAR survey whose footprint covers the point. Footprints are coarse, so prefer one named after the council. */
+export function surveyFor(attr: Attribution, lng: number, lat: number, council: string | null): string | null {
+  const byId = new Map(attr.collections.map((c) => [c.id, c]));
+  const hits = attr.features
+    .filter((f) => inPolygons(lng, lat, toPolygons(f.geometry as Feature["geometry"])))
+    .map((f) => byId.get(f.collection))
+    .filter((c): c is Attribution["collections"][number] => !!c && /lidar/i.test(c.title))
+    .sort((a, b) => (b.summaries?.["linz:priority"]?.[0] ?? 0) - (a.summaries?.["linz:priority"]?.[0] ?? 0));
+  if (!hits.length) return null;
+  // "Wellington City" must pick "Wellington - Wellington City LiDAR", not "Wellington - Hutt City LiDAR".
+  const full = (council ?? "").trim().toLowerCase();
+  const short = full.replace(/\s+(district|city|territory)$/, "");
+  const named = (n: string) => n && hits.find((c) => c.title.toLowerCase().replace(/^[^-]+ - /, "").includes(n));
+  return (named(full) || named(short) || hits[0]).title;
+}
+
+let attribution: { at: number; data: Attribution } | null = null; // kept for a day per warm instance
+
+type Fetcher = (url: string) => Promise<Response>;
+
+/**
+ * Height at the address point, and slope and facing direction of a plane
+ * fitted to heights sampled on a grid inside the parcel (or a 20 m square
+ * around the address when there's no parcel shape).
+ */
+export async function elevationFor(
+  point: { lat: number; lng: number },
+  parcels: Polygon[],
+  council: string | null,
+  apiKey: string,
+  get: Fetcher = (u) => fetch(u, { signal: AbortSignal.timeout(8000), cache: "no-store" }),
+): Promise<LinzElevation> {
+  if (!attribution || attribution.at < Date.now() - 86_400_000) {
+    const res = await get(`${BASEMAPS}/attribution.json`);
+    if (!res.ok) throw new LinzError(`LINZ elevation attribution failed (${res.status})`);
+    attribution = { at: Date.now(), data: (await res.json()) as Attribution };
+  }
+  const survey = surveyFor(attribution.data, point.lng, point.lat, council);
+  if (!survey) return { status: "no_coverage" };
+
+  // Local metres around the address point, for the grid and the plane fit.
+  const mLat = 111_320;
+  const mLng = 111_320 * Math.cos((point.lat * Math.PI) / 180);
+  let polys = parcels.filter((p) => inPolygons(point.lng, point.lat, [p]));
+  if (!polys.length) polys = parcels;
+  if (!polys.length) {
+    const dLng = 10 / mLng, dLat = 10 / mLat;
+    polys = [[[[point.lng - dLng, point.lat - dLat], [point.lng + dLng, point.lat - dLat], [point.lng + dLng, point.lat + dLat], [point.lng - dLng, point.lat + dLat], [point.lng - dLng, point.lat - dLat]]]];
+  }
+  const xs = polys.flatMap((p) => p[0].map((c) => c[0]));
+  const ys = polys.flatMap((p) => p[0].map((c) => c[1]));
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const N = 9;
+  const samples: { lng: number; lat: number }[] = [];
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      const lng = minX + ((i + 0.5) / N) * (maxX - minX);
+      const lat = minY + ((j + 0.5) / N) * (maxY - minY);
+      if (inPolygons(lng, lat, polys)) samples.push({ lng, lat });
+    }
+  }
+
+  // Zoom 17 is about 0.9 m a pixel in NZ, matching the 1 m DEM. Zoom out for big blocks.
+  let z = 17;
+  const tilesAt = (zz: number) => new Set([...samples, point].map((s) => tileXY(s.lng, s.lat, zz).map(Math.floor).join("/")));
+  while (z > 12 && tilesAt(z).size > 4) z--;
+  const tiles = new Map<string, Awaited<ReturnType<typeof decodePng>>>();
+  await Promise.all(
+    [...tilesAt(z)].map(async (t) => {
+      const [x, y] = t.split("/");
+      const res = await get(`${BASEMAPS}/${z}/${x}/${y}.png?api=${encodeURIComponent(apiKey)}&pipeline=terrain-rgb`);
+      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("png")) throw new LinzError(`LINZ elevation tile failed (${res.status})`);
+      tiles.set(t, await decodePng(new Uint8Array(await res.arrayBuffer())));
+    }),
+  );
+  const heightAt = (lng: number, lat: number) => {
+    const [fx, fy] = tileXY(lng, lat, z);
+    const img = tiles.get(`${Math.floor(fx)}/${Math.floor(fy)}`)!;
+    const px = Math.min(img.width - 1, Math.floor((fx - Math.floor(fx)) * img.width));
+    const py = Math.min(img.height - 1, Math.floor((fy - Math.floor(fy)) * img.height));
+    const i = (py * img.width + px) * img.channels;
+    if (img.channels === 4 && img.pixels[i + 3] === 0) return null;
+    return -10000 + (img.pixels[i] * 65536 + img.pixels[i + 1] * 256 + img.pixels[i + 2]) / 10;
+  };
+
+  const height = heightAt(point.lng, point.lat);
+  const pts = samples
+    .map((s) => ({ x: (s.lng - point.lng) * mLng, y: (s.lat - point.lat) * mLat, h: heightAt(s.lng, s.lat) }))
+    .filter((p): p is { x: number; y: number; h: number } => p.h != null);
+  // Basemaps fills gaps with exactly 0 m (sea level). A section that's all 0 m has no LiDAR.
+  if (height == null || pts.length < 4 || pts.every((p) => p.h === 0)) return { status: "no_coverage" };
+
+  // Least-squares plane h = a·x + b·y + c (x east, y north, metres).
+  const n = pts.length;
+  const mx = pts.reduce((s, p) => s + p.x, 0) / n, my = pts.reduce((s, p) => s + p.y, 0) / n, mh = pts.reduce((s, p) => s + p.h, 0) / n;
+  let sxx = 0, syy = 0, sxy = 0, sxh = 0, syh = 0;
+  for (const p of pts) {
+    const dx = p.x - mx, dy = p.y - my, dh = p.h - mh;
+    sxx += dx * dx; syy += dy * dy; sxy += dx * dy; sxh += dx * dh; syh += dy * dh;
+  }
+  const det = sxx * syy - sxy * sxy;
+  const a = det ? (sxh * syy - syh * sxy) / det : 0;
+  const b = det ? (syh * sxx - sxh * sxy) / det : 0;
+  const slope = (Math.atan(Math.hypot(a, b)) * 180) / Math.PI;
+  // The ground faces downhill: bearing of (-a, -b), clockwise from north.
+  const bearing = ((Math.atan2(-a, -b) * 180) / Math.PI + 360) % 360;
+  return {
+    status: "ok",
+    height_m: Math.round(height * 10) / 10,
+    slope_deg: Math.round(slope * 10) / 10,
+    aspect_deg: Math.round(bearing),
+    aspect: Math.round(slope) < 3 ? null : COMPASS[Math.round(bearing / 45) % 8],
+    survey,
+    samples: n,
+    sampled: parcels.length ? "parcel" : "around_address",
   };
 }

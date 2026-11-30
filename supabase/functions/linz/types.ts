@@ -39,6 +39,21 @@ export type LinzValuation = {
   land_value: number | null;
 };
 
+/** Ground height and slope from LINZ LiDAR (CHR-48). Missing on lookups saved before CHR-48. */
+export type LinzElevation =
+  | {
+      status: "ok";
+      height_m: number; // at the address point, metres above sea level (NZVD2016)
+      slope_deg: number; // plane fitted across the parcel
+      aspect_deg: number; // downhill bearing, degrees clockwise from north
+      aspect: string | null; // "north", "south-west"...; null when the section is flat
+      survey: string; // "Wellington - Wellington City LiDAR 1m DEM (2025)"
+      samples: number;
+      sampled: "parcel" | "around_address";
+    }
+  | { status: "no_coverage" } // no LiDAR survey covers this address
+  | { status: "failed" }; // LINZ didn't answer; Refresh from LINZ tries again
+
 export type LinzData = {
   address: LinzAddress;
   location: { lat: number; lng: number };
@@ -47,5 +62,6 @@ export type LinzData = {
   parcels: LinzParcel[];
   building: { footprint_m2: number; source: string | null } | null;
   valuation: LinzValuation | null;
+  elevation?: LinzElevation;
   retrieved_at: string;
 };
