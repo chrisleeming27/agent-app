@@ -1,6 +1,9 @@
 // Shared building blocks, mirroring the Know My Home design system
 // (design/design-system/). Two button weights only: primary (brand fill) and
-// secondary (line outline). No cards, no shadows — hairlines and spacing.
+// secondary (outline). No cards, no shadows — hairlines and spacing.
+// Control outlines (secondary buttons, inputs, chips) use inkMuted, not line:
+// WCAG 1.4.11 needs 3:1 for a control's edge and line is 1.3:1 on surface.
+// line stays for hairline dividers.
 
 import type { ReactNode } from "react";
 import {
@@ -40,7 +43,7 @@ export function Button({ label, onPress, variant = "primary", disabled, busy }: 
         styles.button,
         primary
           ? { backgroundColor: pressed ? c.brandPressed : c.brand, borderColor: c.brand }
-          : { backgroundColor: pressed ? c.surfaceRaised : "transparent", borderColor: c.line },
+          : { backgroundColor: pressed ? c.surfaceRaised : "transparent", borderColor: c.inkMuted },
         inactive && { opacity: 0.5 },
       ]}
     >
@@ -110,7 +113,7 @@ const styles = StyleSheet.create({
   label: { fontFamily: font.sansSemiBold, fontSize: 16, color: c.ink, marginBottom: space[3] },
   input: {
     borderWidth: 1,
-    borderColor: c.line,
+    borderColor: c.inkMuted,
     borderRadius: radius.sm,
     paddingVertical: 14,
     paddingHorizontal: space[4],
