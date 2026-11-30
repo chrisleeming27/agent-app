@@ -5,7 +5,7 @@ import { LogoMark } from "@/components/LogoMark";
 import { anonClient } from "@/lib/supabase/anon";
 import { LOGO_BUCKET, isLogoPath, usableBrandColor } from "@/lib/shared/branding";
 import { type Answer, QUESTION_BY_KEY, isVisible, sectionsFor, sourceLabel } from "@/lib/shared/questions";
-import { AERIAL_CREDIT, type LinzData, aerialUrl, linzRows } from "@/lib/shared/linz";
+import { AERIAL_CREDIT, type LinzData, aerialUrl, linzRows, listingTitleKind } from "@/lib/shared/linz";
 import { SAMPLE_PROVIDERS, type Provider } from "@/lib/providers";
 import { Gallery, type GalleryImage } from "./Gallery";
 import type { Neighbourhood as NeighbourhoodData } from "@/lib/shared/neighbourhood";
@@ -97,7 +97,8 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
   const qrSvg = await QRCode.toString(url, { type: "svg", margin: 0, color: { dark: "#1c2420", light: "#00000000" } });
 
   const answers: Record<string, Answer> = Object.fromEntries(sheet.facts.map((f) => [f.field_key, f]));
-  const sections = sectionsFor(sheet.property_type);
+  // Same rule as the questionnaire (CHR-52): questions the vendor wasn't asked don't print.
+  const sections = sectionsFor(sheet.property_type, listingTitleKind(sheet.linz?.data));
   const linzByKey = Object.fromEntries(publicRows.map((r) => [r.key, r.value]));
   const vendorRow = (key: string) => {
     const a = answers[key];

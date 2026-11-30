@@ -94,6 +94,7 @@ export type FactSheetSnapshot = {
   agent_licence: string | null;
   agency_name: string | null;
   facts: { field_key: string; value: unknown; not_sure: boolean; source?: string; confirmed_by_agent?: boolean }[];
+  linz?: { data: LinzData; fetched_at: string } | null; // CHR-52: decides the body corporate questions
 };
 
 export type FactSheetVersion = {

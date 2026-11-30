@@ -11,6 +11,7 @@ import { SourceTag } from "@/components/SourceTag";
 import { Body, Heading } from "@/components/ui";
 import { type FactSheetSnapshot, formatDate } from "@/lib/listings";
 import { supabase } from "@/lib/supabase";
+import { listingTitleKind } from "@/shared/linz";
 import { type Answer, isVisible, sectionsFor, sourceLabel } from "@/shared/questions";
 import { color, font, radius, space } from "@/theme/tokens";
 
@@ -74,7 +75,7 @@ export default function VersionView() {
       { ...f, value: f.value == null ? null : String(f.value) } as Answer,
     ])
   );
-  const sections = sectionsFor(s.property_type);
+  const sections = sectionsFor(s.property_type, listingTitleKind(s.linz?.data));
   const confirmed = formatDate(row.signed_off_at);
 
   return (
