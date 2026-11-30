@@ -115,13 +115,8 @@ export const SECTIONS: Section[] = [
       { key: "claims_details", label: "What were they for, and were repairs done?", factLabel: "Claim details", kind: "longtext", showIf: { key: "claims", equals: "Yes" } },
     ],
   },
-  {
-    id: "neighbourhood",
-    title: "Neighbourhood",
-    questions: [
-      { key: "neighbourhood", label: "Anything about the area you'd like buyers to know?", factLabel: "About the area", kind: "longtext", hint: "e.g. zoned for Wellington High, 5 min walk to the bus" },
-    ],
-  },
+  // No neighbourhood questions: schools, transport and nearby places come from
+  // public data on the fact sheet (CHR-17), so the vendor isn't asked.
 ];
 
 export function kindFor(propertyType: string | null | undefined): PropertyKind {

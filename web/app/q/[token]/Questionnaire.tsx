@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { LogoMark } from "@/components/LogoMark";
+import { Documents } from "./Documents";
 import { anonClient, friendlyError } from "@/lib/supabase/anon";
 import {
   type Answer,
@@ -35,11 +36,24 @@ export function Questionnaire({ token }: { token: string }) {
   // page, not an error.
   const [inactive, setInactive] = useState(false);
   const [answers, setAnswers] = useState<Answers>({});
-  const [step, setStep] = useState(-1); // -1 = intro, sections.length = confirm, +1 = done
+  const [step, setStep] = useState(-1); // -1 = intro, DOCS = photos and documents, CONFIRM = check and send, +1 = done
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmingUnsure, setConfirmingUnsure] = useState<string | null>(null);
   const [truthful, setTruthful] = useState(false);
+  // Moving between steps swaps the whole page, so put focus on the new heading:
+  // screen readers then announce where the vendor is, and Tab starts from the top.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const movedRef = useRef(false);
+  useEffect(() => {
+    if (!movedRef.current) return;
+    headingRef.current?.focus();
+  }, [step]);
+  const go = useCallback((to: number | ((s: number) => number)) => {
+    movedRef.current = true;
+    setStep(to);
+    window.scrollTo({ top: 0 });
+  }, []);
 
   useEffect(() => {
     supabase.rpc("vendor_open", { p_token: token }).then(({ data, error }) => {
@@ -52,6 +66,10 @@ export function Questionnaire({ token }: { token: string }) {
   }, [supabase, token]);
 
   const sections = useMemo(() => sectionsFor(listing?.property_type), [listing?.property_type]);
+  // Steps: -1 intro, 0..n-1 question sections, then photos & documents, then confirm, then done.
+  const DOCS = sections.length;
+  const CONFIRM = sections.length + 1;
+  const totalSteps = sections.length + 1;
   // After sign-off the vendor can still change answers; changes go to the agent
   // to approve, and buyers keep seeing the approved version meanwhile.
   const afterSignOff = listing?.status === "published";
@@ -125,8 +143,7 @@ export function Questionnaire({ token }: { token: string }) {
       setSaving(false);
       if (!ok) return;
     }
-    setStep((s) => s + 1);
-    window.scrollTo({ top: 0 });
+    go((s) => s + 1);
   }
 
   async function submit(blankQs: Question[] = []) {
@@ -151,8 +168,7 @@ export function Questionnaire({ token }: { token: string }) {
     const { error } = await supabase.rpc("vendor_submit", { p_token: token });
     setSaving(false);
     if (error) return setSaveError(friendlyError(error.message));
-    setStep(sections.length + 1);
-    window.scrollTo({ top: 0 });
+    go(CONFIRM + 1);
   }
 
   if (inactive) {
@@ -192,7 +208,7 @@ export function Questionnaire({ token }: { token: string }) {
         <div className="stack">
           <LogoMark size={32} />
           <p className="small muted">{address}</p>
-          <h1>{firstName ? `Kia ora ${firstName}, tell us about your home` : "Tell us about your home"}</h1>
+          <h1 ref={headingRef} tabIndex={-1}>{firstName ? `Kia ora ${firstName}, tell us about your home` : "Tell us about your home"}</h1>
           <p className="muted">
             {listing.agent_name}
             {listing.agency_name ? ` from ${listing.agency_name}` : ""} has asked you to fill this in. It takes about 15
@@ -223,11 +239,11 @@ export function Questionnaire({ token }: { token: string }) {
   }
 
   // ------------------------------------------------------------ done
-  if (step > sections.length) {
+  if (step > CONFIRM) {
     return (
       <main className="page stack">
         <LogoMark size={32} />
-        <h1>Thanks, that&apos;s everything</h1>
+        <h1 ref={headingRef} tabIndex={-1}>Thanks, that&apos;s everything</h1>
         <p className="muted">
           {afterSignOff
             ? `Any changes you made are with ${listing.agent_name} to check. Buyers keep seeing the approved fact sheet until they do.`
@@ -238,8 +254,31 @@ export function Questionnaire({ token }: { token: string }) {
     );
   }
 
+  // ------------------------------------------------------------ photos & documents
+  if (step === DOCS) {
+    return (
+      <main className="page">
+        <div className="small muted" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <span>Step {DOCS + 1} of {totalSteps} · Photos and documents</span>
+          <span>{listing.address_line}</span>
+        </div>
+        <div className="progress" aria-hidden="true">
+          <div style={{ width: `${((DOCS + 1) / (totalSteps + 1)) * 100}%` }} />
+        </div>
+        <h1 ref={headingRef} tabIndex={-1} style={{ marginTop: 20 }}>Photos and documents</h1>
+        <Documents supabase={supabase} token={token} afterSignOff={afterSignOff} />
+        <div className="bar no-print">
+          <div className="bar-inner">
+            <button className="btn btn-secondary" onClick={() => go((s) => s - 1)}>Back</button>
+            <button className="btn btn-primary" onClick={next}>Continue</button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   // ------------------------------------------------------------ confirm
-  if (step === sections.length) {
+  if (step === CONFIRM) {
     const unsure = sections.flatMap((s) => s.questions).filter((q) => answers[q.key]?.not_sure);
     const blank = sections.flatMap((sec, si) =>
       sec.questions
@@ -250,7 +289,7 @@ export function Questionnaire({ token }: { token: string }) {
       <main className="page">
         <div className="stack">
           <p className="small muted">{address}</p>
-          <h1>Check and send to your agent</h1>
+          <h1 ref={headingRef} tabIndex={-1}>Check and send to your agent</h1>
           {afterSignOff && (
             <p className="notice" role="status">
               Your agent has already signed off this fact sheet. Any answers you changed will go to them to check, and
@@ -268,7 +307,7 @@ export function Questionnaire({ token }: { token: string }) {
               <ul className="blank-list">
                 {blank.map(({ q, si }) => (
                   <li key={q.key}>
-                    <button type="button" className="linkish" onClick={() => { setStep(si); window.scrollTo({ top: 0 }); }}>
+                    <button type="button" className="linkish" onClick={() => go(si)}>
                       {q.label}
                     </button>
                     <span className="small muted"> · {sections[si].title}</span>
@@ -285,7 +324,7 @@ export function Questionnaire({ token }: { token: string }) {
         </div>
         <div className="bar no-print">
           <div className="bar-inner">
-            <button className="btn btn-secondary" onClick={() => setStep((s) => s - 1)}>Back</button>
+            <button className="btn btn-secondary" onClick={() => go((s) => s - 1)}>Back</button>
             <button className="btn btn-primary" disabled={saving} onClick={() => submit(afterSignOff ? [] : blank.map((b) => b.q))}>
               {saving ? "Sending…" : afterSignOff ? "Send my changes" : "Send to my agent"}
             </button>
@@ -302,17 +341,17 @@ export function Questionnaire({ token }: { token: string }) {
       <div className="small muted" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
         <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <button type="button" className="linkish" aria-label="Back to the start" title="Back to the start"
-            onClick={() => { setStep(-1); window.scrollTo({ top: 0 }); }} style={{ lineHeight: 0 }}>
+            onClick={() => go(-1)} style={{ lineHeight: 0 }}>
             <LogoMark size={22} />
           </button>
-          Step {step + 1} of {sections.length} · {section.title}
+          Step {step + 1} of {totalSteps} · {section.title}
         </span>
         <span>{listing.address_line}</span>
       </div>
       <div className="progress" aria-hidden="true">
-        <div style={{ width: `${((step + 1) / (sections.length + 1)) * 100}%` }} />
+        <div style={{ width: `${((step + 1) / (totalSteps + 1)) * 100}%` }} />
       </div>
-      <h1 style={{ marginTop: 20 }}>{section.title}</h1>
+      <h1 ref={headingRef} tabIndex={-1} style={{ marginTop: 20 }}>{section.title}</h1>
       {section.intro && <p className="small muted" style={{ marginTop: 8 }}>{section.intro}</p>}
 
       <div style={{ marginTop: 8 }}>
@@ -338,7 +377,7 @@ export function Questionnaire({ token }: { token: string }) {
 
       <div className="bar no-print">
         <div className="bar-inner">
-          <button className="btn btn-secondary" onClick={() => setStep((s) => s - 1)}>Back</button>
+          <button className="btn btn-secondary" onClick={() => go((s) => s - 1)}>Back</button>
           <button className="btn btn-primary" disabled={saving} onClick={next}>
             {saving ? "Saving…" : "Save and continue"}
           </button>
@@ -395,7 +434,7 @@ function QuestionField(props: {
     control = (
       <>
         {input}
-        <div className="row-unsure chips">{unsureChip}</div>
+        <div className="row-unsure chips" role="group" aria-labelledby={id}>{unsureChip}</div>
       </>
     );
   }
