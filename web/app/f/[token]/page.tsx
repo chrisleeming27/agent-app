@@ -25,6 +25,10 @@ type Sheet = {
   agent_licence: string | null;
   agency_name: string | null;
   facts: Answer[];
+  // CHR-31: the numbered sign-off this page shows. Absent until the
+  // fact_sheet_versions migration is applied; the page then reads as before.
+  version?: number;
+  version_confirmed_at?: string;
   linz?: { data: LinzData; fetched_at: string } | null;
   images?: { id: string; doc_type: string; path: string; thumb_path: string | null; mime_type: string; name: string }[];
   neighbourhood: NeighbourhoodData | null;
@@ -109,6 +113,9 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
   const confirmed = sheet.last_confirmed_at
     ? new Date(sheet.last_confirmed_at).toLocaleDateString("en-NZ", { day: "numeric", month: "long", year: "numeric" })
     : null;
+  const versionDate = sheet.version_confirmed_at
+    ? new Date(sheet.version_confirmed_at).toLocaleDateString("en-NZ", { day: "numeric", month: "long", year: "numeric" })
+    : confirmed;
 
   return (
     <main className="page">
@@ -286,7 +293,13 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
         &ldquo;Not known&rdquo; means the vendor wasn&apos;t sure and it hasn&apos;t been confirmed. It is not a building
         inspection. Buyers should get their own builder&apos;s report and a LIM from the council before committing.
       </p>
-      <div className="credit" style={{ marginTop: 20 }}>
+      {sheet.version ? (
+        <p className="small muted" style={{ marginTop: 20 }}>
+          Version {sheet.version}
+          {versionDate ? ` · confirmed ${versionDate}` : ""}
+        </p>
+      ) : null}
+      <div className="credit" style={{ marginTop: sheet.version ? 8 : 20 }}>
         <LogoMark size={16} />
         <span>Made with Know My Home</span>
       </div>

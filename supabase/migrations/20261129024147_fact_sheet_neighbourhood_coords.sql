@@ -1,6 +1,3 @@
--- The public fact sheet's neighbourhood block gains the property's lat/lng,
--- for the "open in Google Maps / Apple Maps" links on the web version. The
--- address is already public on the sheet.
 create or replace function public.public_fact_sheet(p_qr_token text)
 returns jsonb
 language sql stable security definer set search_path to ''
