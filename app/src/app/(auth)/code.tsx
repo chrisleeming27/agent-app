@@ -83,7 +83,8 @@ export default function CodeScreen() {
           placeholder="Enter the code"
           keyboardType="number-pad"
           textContentType="oneTimeCode"
-          autoComplete="sms-otp"
+          // "sms-otp" is Android-only; browsers and iOS use the standard "one-time-code".
+          autoComplete={Platform.OS === "android" ? "sms-otp" : "one-time-code"}
           autoFocus
           maxLength={10}
           error={error}

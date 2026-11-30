@@ -82,7 +82,7 @@ export default function Listings() {
             <Pressable
               key={l.id}
               accessibilityRole="button"
-              accessibilityLabel={`${l.address_line}, ${statusLabel(l)}`}
+              accessibilityHint="Opens the listing"
               onPress={() => router.push({ pathname: "/listing/[id]", params: { id: l.id } })}
               style={({ pressed }) => [styles.row, i === 0 && styles.firstRow, pressed && { backgroundColor: c.surfaceRaised }]}
             >

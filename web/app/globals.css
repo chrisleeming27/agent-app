@@ -31,9 +31,11 @@ p { margin: 0; }
 .rule { height: 1px; background: var(--line); border: 0; margin: 0; }
 .stack > * + * { margin-top: 12px; }
 
-/* Buttons: two weights only (design-system/components/Button). */
+/* Buttons: two weights only (design-system/components/Button). Control outlines
+   (buttons, chips, inputs) use ink-muted, not line: WCAG 1.4.11 needs 3:1 for a
+   control's edge, and line is 1.3:1. Line stays for hairline dividers. */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 12px 16px;
-  border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink);
+  border-radius: 8px; border: 1px solid var(--ink-muted); background: transparent; color: var(--ink);
   font: 600 16px/1 var(--sans); cursor: pointer; text-decoration: none; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn-primary { background: var(--brand); border-color: var(--brand); color: var(--surface); }
@@ -50,15 +52,19 @@ p { margin: 0; }
 .question { padding: 20px 0; border-bottom: 1px solid var(--line); }
 .question label, .question .qlabel { display: block; font-weight: 600; margin-bottom: 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { padding: 10px 16px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink);
+.chip { padding: 10px 16px; border-radius: 999px; border: 1px solid var(--ink-muted); background: transparent; color: var(--ink);
   font: 14px/1.2 var(--sans); cursor: pointer; }
 .chip[aria-pressed="true"] { border: 1.5px solid var(--brand); background: rgba(47, 74, 60, 0.08); font-weight: 600; color: var(--brand); }
 .chip.unsure { border-style: dashed; border-color: var(--ink-muted); color: var(--ink-muted); }
 .chip.unsure[aria-pressed="true"] { border: 1.5px dashed var(--ink); color: var(--ink); background: rgba(28, 36, 32, 0.06); }
-.input { width: 100%; padding: 14px 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent;
+.input { width: 100%; padding: 14px 16px; border-radius: 8px; border: 1px solid var(--ink-muted); background: transparent;
   font: 16px/1.4 var(--sans); color: var(--ink); }
 textarea.input { min-height: 96px; resize: vertical; }
-.input:focus, .chip:focus-visible, .btn:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+/* One visible focus ring for everything a keyboard can reach (WCAG 2.4.7). */
+.input:focus-visible, .chip:focus-visible, .btn:focus-visible, .linkish:focus-visible, .check input:focus-visible,
+a:focus-visible, h1[tabindex="-1"]:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+.input::placeholder { color: var(--ink-muted); opacity: 1; }
 .row-unsure { margin-top: 10px; }
 .confirm { margin-top: 12px; padding: 12px; border-left: 3px solid var(--ink-muted); background: var(--surface-raised); font-size: 14px; }
 .confirm .actions { display: flex; gap: 8px; margin-top: 10px; }
@@ -77,7 +83,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .fact:last-child { border-bottom: 0; }
 .fact .flabel { font-size: 14px; line-height: 21px; color: var(--ink-muted); flex: 0 0 40%; }
 .fact .fvalue { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.fact .fvalue strong { font-weight: 600; white-space: pre-wrap; }
+.fact .fvalue strong { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 .unknown { font-style: italic; color: var(--ink-muted); }
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--surface); font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; }
@@ -88,6 +94,29 @@ textarea.input { min-height: 96px; resize: vertical; }
 .hazard { display: flex; gap: 10px; padding: 12px; border-radius: 4px; background: rgba(181, 87, 46, 0.08); border-left: 3px solid var(--signal); font-size: 14px; }
 .qr { display: flex; gap: 16px; align-items: center; padding: 20px 0; }
 .qr svg { width: 120px; height: 120px; flex: none; }
+/* Neighbourhood: same hairline rows, a smaller serif head per group */
+.nb-block { margin-top: 20px; }
+.nb-title { font-size: 17px; line-height: 24px; font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+
+/* Folding sections on the web sheet: the heading is the toggle, a small
+   chevron shows the state. Hairlines stay; no boxes. */
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after {
+  content: ""; flex: none; width: 7px; height: 7px; margin-right: 4px;
+  border-right: 1.5px solid var(--ink-muted); border-bottom: 1.5px solid var(--ink-muted);
+  transform: translateY(-3px) rotate(45deg); transition: transform 0.15s ease;
+}
+.fold:not([open]) > summary::after { transform: translateY(1px) rotate(-45deg); }
+.fold > summary:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; }
+.section-fold > summary .section-title { margin-bottom: 4px; }
+.fold-count { margin-left: auto; font-family: var(--font-sans, inherit); font-size: 13px; font-weight: 500; color: var(--ink-muted); }
+.map-links { margin-top: 12px; }
+.fact-link, .flabel a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.fact-link:hover, .flabel a:hover { text-decoration-color: currentColor; }
+.nb-block .fact:last-of-type { border-bottom: 1px solid var(--line); }
+.nb-note { margin-top: 10px; }
+.nb-source { margin-top: 8px; }
 .disclaimer { font-size: 13px; line-height: 19px; color: var(--ink-muted); }
 .credit { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-muted); }
 
@@ -100,8 +129,62 @@ textarea.input { min-height: 96px; resize: vertical; }
   /* Keep the brass verified dot, the clay hazard tint and the brand rule on paper
      (browsers drop background colours when printing unless told not to). */
   .tag i, .hazard, .sheet-head.branded { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .fold > summary::after, .fold-count { display: none; }
+  .fact-link, .flabel a { text-decoration: none; }
 }
 
 .blank-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .blank-list li { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+
+/* Vendor uploads (CHR-29) */
+.upload-btn { position: relative; width: 100%; cursor: pointer; }
+.upload-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.upload-btn:focus-within { outline: 2px solid var(--link); outline-offset: 2px; }
+.doc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.doc-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.doc-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.doc-name strong { font-weight: 600; overflow-wrap: anywhere; }
+
+/* Photos and plans on the fact sheet (CHR-47). Plain grid, hairlines, no cards. */
+.gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+.gallery button { padding: 0; border: 0; background: var(--surface-raised); cursor: zoom-in; aspect-ratio: 4 / 3; overflow: hidden; display: block; width: 100%; }
+.gallery button:first-child { grid-column: 1 / -1; aspect-ratio: 3 / 2; border-radius: 12px; }
+.gallery button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.gallery img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.plans .gallery button { aspect-ratio: 4 / 3; border-radius: 0; background: #fff; }
+.plans .gallery img { object-fit: contain; }
+.pdf-plan { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.section-note { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(20, 32, 27, 0.96); display: flex; flex-direction: column; color: #edeee7; }
+.lightbox-top { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; font-size: 14px; gap: 12px; }
+.lightbox-top button, .lightbox-nav button { background: transparent; color: #edeee7; border: 1px solid rgba(237, 238, 231, 0.4); border-radius: 8px; min-height: 44px; min-width: 44px; padding: 8px 14px; font: inherit; cursor: pointer; }
+.lightbox-top button:focus-visible, .lightbox-nav button:focus-visible { outline: 2px solid #edeee7; outline-offset: 2px; }
+.lightbox-stage { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; touch-action: pan-x pan-y pinch-zoom; }
+.lightbox-stage img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.lightbox-stage.zoomed { align-items: flex-start; justify-content: flex-start; }
+.lightbox-stage.zoomed img { max-width: none; max-height: none; width: 200%; }
+.lightbox-nav { display: flex; justify-content: space-between; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); gap: 12px; }
+@media (min-width: 560px) { .gallery { grid-template-columns: repeat(3, 1fr); } }
+@media print { .gallery-section { display: none; } }
+
+/* Aerial view (LINZ Basemaps) */
+.aerial-frame { position: relative; margin-top: 12px; border-radius: 6px; overflow: hidden; border: 1px solid #d3d3c8; aspect-ratio: 1200 / 630; background: #e3e4db; }
+.aerial-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.aerial-pin { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 3px solid #fff; background: #2f4a3c; box-shadow: 0 0 0 1px rgba(28,36,32,.5); }
+.aerial p { margin-top: 8px; }
+
+/* One fact sheet: on screen everything; printed, a one-page open-home summary with the QR. */
+.print-only { display: none; }
+@media print {
+  .print-only { display: block; }
+  span.print-only { display: inline; }
+  .screen-only { display: none !important; }
+  .qr svg { width: 150px; height: 150px; }
+}
+
+/* Next steps for buyers (CHR-54) */
+.provider-group { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.provider .flabel { display: flex; flex-direction: column; gap: 2px; }
+.provider-name { color: var(--ink, #1c2420); font-weight: 600; }
+.provider-btn { padding: 8px 14px; min-height: 44px; display: inline-flex; align-items: center; width: auto; }
