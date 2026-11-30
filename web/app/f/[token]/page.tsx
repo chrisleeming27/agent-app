@@ -249,7 +249,7 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
 
       <hr className="rule" style={{ marginTop: 32 }} />
       <div className="qr">
-        <span dangerouslySetInnerHTML={{ __html: qrSvg }} aria-label="QR code for this fact sheet" />
+        <span role="img" aria-label="QR code for this fact sheet" dangerouslySetInnerHTML={{ __html: qrSvg }} />
         <p className="small muted">
           <span className="print-only"><strong>Scan for the full fact sheet:</strong> photos, plans, every answer and the neighbourhood. </span>
           Scan to open this fact sheet on your phone, always the latest signed-off version.

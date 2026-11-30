@@ -22,6 +22,7 @@ export function Chips({ options, value, onChange }: Props) {
             key={o.value}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
+            aria-checked={on}
             onPress={() => onChange(o.value)}
             style={[
               styles.chip,
@@ -41,7 +42,7 @@ export function Chips({ options, value, onChange }: Props) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
-  chip: { paddingVertical: 10, paddingHorizontal: space[4], borderRadius: radius.full, borderWidth: 1, borderColor: c.line },
+  chip: { paddingVertical: 10, paddingHorizontal: space[4], borderRadius: radius.full, borderWidth: 1, borderColor: c.inkMuted },
   on: { borderWidth: 1.5, borderColor: c.brand, backgroundColor: "rgba(47, 74, 60, 0.08)" },
   onUnsure: { borderWidth: 1.5, borderColor: c.ink, backgroundColor: "rgba(28, 36, 32, 0.06)" },
   text: { fontFamily: font.sans, fontSize: 14, color: c.ink },

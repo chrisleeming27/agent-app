@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
   meta: { fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: c.inkMuted },
   value: { fontFamily: font.sansSemiBold, fontSize: 16, lineHeight: 22, color: c.ink },
   factRow: { flexDirection: "row", gap: space[3], paddingVertical: space[3], borderBottomWidth: 1, borderColor: c.line, alignItems: "flex-start" },
-  pill: { paddingVertical: 8, paddingHorizontal: 12, minHeight: 44, justifyContent: "center", borderRadius: radius.full, borderWidth: 1, borderColor: c.line },
+  pill: { paddingVertical: 8, paddingHorizontal: 12, minHeight: 44, justifyContent: "center", borderRadius: radius.full, borderWidth: 1, borderColor: c.inkMuted },
   pillOn: { backgroundColor: c.brand, borderColor: c.brand },
   pillText: { fontFamily: font.sansMedium, fontSize: 14, color: c.ink },
   aerial: { width: "100%", aspectRatio: 1200 / 630, marginTop: space[2], marginBottom: space[2], borderRadius: radius.md, overflow: "hidden", backgroundColor: c.surfaceRaised, borderWidth: 1, borderColor: c.line },

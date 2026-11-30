@@ -12,7 +12,7 @@ export function SourceTag({ label, record }: { label: string; record?: boolean }
         ? color.light.link
         : color.light.inkMuted;
   return (
-    <View style={styles.tag} accessibilityLabel={`Source: ${label}`}>
+    <View style={styles.tag}>
       <View style={[styles.dot, { backgroundColor: dot }]} />
       <Text style={styles.text}>{label}</Text>
     </View>
