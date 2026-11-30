@@ -78,7 +78,8 @@ h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 /* Agency branding (CHR-32). The brand colour is only ever this header rule;
    it never replaces --accent (verified) or --signal (hazard). */
 .sheet-head.branded { border-bottom: 2px solid var(--brand); margin-bottom: 24px; }
-.agency-logo { display: block; max-width: 220px; max-height: 64px; width: auto; height: auto; object-fit: contain; }
+.sheet-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.agency-logo { display: block; max-width: 160px; max-height: 48px; width: auto; height: auto; object-fit: contain; flex: none; }
 .fact { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .fact:last-child { border-bottom: 0; }
 .fact .flabel { font-size: 14px; line-height: 21px; color: var(--ink-muted); flex: 0 0 40%; }

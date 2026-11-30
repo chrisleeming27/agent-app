@@ -31,6 +31,16 @@ const rpc = {
     hazard_note: b.p_qr_token === "hazard" ? "The house has monolithic plaster cladding and was built in 1998, a period when some homes of this type had weathertightness problems. A building report is strongly recommended." : null,
     agent_name: agent.display_name, agent_licence: agent.license_number, agency_name: agent.agency_name, facts,
   }),
+  // /f/branded (wide logo) and /f/branded-square (square logo) show agency branding (CHR-32).
+  public_fact_sheet_branding: (b) => b.p_qr_token?.startsWith("branded")
+    ? { logo_path: `${AGENCY}/${b.p_qr_token === "branded-square" ? "square" : "wide"}.svg`, color: "#2f4a3c" }
+    : null,
+};
+const AGENCY = "33333333-3333-3333-3333-333333333333";
+// Placeholder agency logos, served as public Storage objects.
+const logos = {
+  "wide.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80"><rect width="320" height="80" fill="#1f3b5c"/><text x="160" y="50" font-family="sans-serif" font-size="30" fill="#fff" text-anchor="middle">Example Realty</text></svg>',
+  "square.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#ffe14d"/><text x="60" y="95" font-family="sans-serif" font-size="18" font-weight="bold" fill="#222" text-anchor="middle">Example</text></svg>',
 };
 const tables = { listings: [listing], facts, fact_amendments: [], vendor_links: [{ token: "vendor-test", expires_at: "2099-01-01T00:00:00Z", revoked_at: null }], agents: [agent] };
 
@@ -55,6 +65,8 @@ http.createServer((req, res) => {
       const single = (req.headers.accept ?? "").includes("vnd.pgrst.object");
       return send(200, single ? rows[0] ?? null : rows, { "content-range": `0-${rows.length - 1}/${rows.length}` });
     }
+    const logo = url.pathname.match(/^\/storage\/v1\/object\/public\/agency-logos\/[0-9a-f-]{36}\/([\w.]+)$/);
+    if (logo && logos[logo[1]]) { res.writeHead(200, { ...cors, "content-type": "image/svg+xml" }); return res.end(logos[logo[1]]); }
     if (url.pathname === "/auth/v1/user") return send(200, { id: agent.id, aud: "authenticated", role: "authenticated", phone: agent.phone });
     if (url.pathname.startsWith("/auth/v1/")) return send(200, {});
     send(404, { message: "not mocked" });
