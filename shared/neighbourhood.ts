@@ -113,6 +113,8 @@ export function hasAny(n: NeighbourhoodData | undefined): boolean {
 
 export type Located = { lat: number; lng: number; label: string; precise: boolean; source: string };
 
+// Responses are third-party JSON (Nominatim, Photon), read defensively below.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function getJson(url: string, init: RequestInit = {}, ms = 15000): Promise<any> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
@@ -141,6 +143,7 @@ export async function findAddress(q: string): Promise<Located | null> {
   } catch {
     // Same OpenStreetMap data, different search service.
     const r = await getJson(`https://photon.komoot.io/api/?limit=5&lang=en&q=${encodeURIComponent(q)}`);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const f = (r.features ?? []).find((x: any) => x.properties?.countrycode === "NZ");
     if (!f) return null;
     const p = f.properties;

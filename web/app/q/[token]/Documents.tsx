@@ -35,6 +35,9 @@ export function Documents({ supabase, token, afterSignOff }: { supabase: Supabas
   }, [supabase, token]);
 
   useEffect(() => {
+    // load() only sets state after awaiting the RPC, so nothing is set
+    // synchronously here; the rule can't see through the async callback.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
