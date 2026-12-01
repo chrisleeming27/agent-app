@@ -6,7 +6,7 @@ import { anonClient } from "@/lib/supabase/anon";
 import { LOGO_BUCKET, isLogoPath, usableBrandColor } from "@/lib/shared/branding";
 import { type Answer, QUESTION_BY_KEY, isVisible, sectionsFor, sourceLabel } from "@/lib/shared/questions";
 import { AERIAL_CREDIT, type LinzData, aerialUrl, linzRows } from "@/lib/shared/linz";
-import { SAMPLE_PROVIDERS, type Provider } from "@/lib/providers";
+import { PROVIDER_KINDS, type PublicProvider, benefitDisclosure, safeWebsite, telHref } from "@/lib/shared/providers";
 import { Gallery, type GalleryImage } from "./Gallery";
 import type { Neighbourhood as NeighbourhoodData } from "@/lib/shared/neighbourhood";
 import { Neighbourhood } from "./Neighbourhood";
@@ -36,6 +36,17 @@ type Sheet = {
 
 type Branding = { logoUrl: string | null; color: string | null };
 
+// "Next steps for buyers" (CHR-54): whether the agent left the section on for
+// this listing, and their recommended providers. From its own function so the
+// page still shows the general advice if that migration isn't applied yet.
+type BuyerProviders = { show: boolean; providers: PublicProvider[] };
+
+async function fetchProviders(token: string): Promise<BuyerProviders> {
+  const { data, error } = await anonClient().rpc("public_fact_sheet_providers", { p_qr_token: token });
+  const p = (error ? null : data) as Partial<BuyerProviders> | null;
+  return { show: p?.show !== false, providers: Array.isArray(p?.providers) ? p.providers : [] };
+}
+
 // Agency logo and colour (CHR-32), from their own function so this page
 // keeps working, unbranded, if that migration isn't applied yet.
 async function fetchBranding(token: string): Promise<Branding> {
@@ -54,9 +65,10 @@ export const metadata = { title: "Property fact sheet · Know My Home" };
 // (Save as PDF) gives the A4 handout; the QR on it points back here.
 export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
   const { token } = await params;
-  const [{ data }, branding] = await Promise.all([
+  const [{ data }, branding, buyer] = await Promise.all([
     anonClient().rpc("public_fact_sheet", { p_qr_token: token }),
     fetchBranding(token).catch((): Branding => ({ logoUrl: null, color: null })),
+    fetchProviders(token).catch((): BuyerProviders => ({ show: true, providers: [] })),
   ]);
   const sheet = data as Sheet | null;
 
@@ -266,21 +278,14 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
 
       <Gallery title="Floor plans and site plans" images={plans} kind="plans" />
 
-      <details className="fold section-fold" open>
-        <summary>
-          <h2 className="section-title">Next steps for buyers</h2>
-        </summary>
-        <p className="small muted" style={{ marginTop: 4 }}>
-          Before you make an offer, get your own building inspection and talk to a property lawyer.
-          {sheet.hazard_note ? " The agent has disclosed something about this property above, so an inspection matters even more." : ""}{" "}
-          You can choose anyone you like; these are suggestions, not endorsed by the vendor.
-        </p>
-        <ProviderList title="Building inspectors" items={SAMPLE_PROVIDERS.filter((p) => p.kind === "inspector")} />
-        <ProviderList title="Property lawyers" items={SAMPLE_PROVIDERS.filter((p) => p.kind === "lawyer")} />
-        <p className="small muted" style={{ marginTop: 12 }}>
-          Sample listings: these firms are made up to show how this section will look.
-        </p>
-      </details>
+      {buyer.show && (
+        <NextSteps
+          providers={buyer.providers}
+          hazard={!!sheet.hazard_note}
+          agentName={sheet.agent_name}
+          agencyName={sheet.agency_name}
+        />
+      )}
       </div>
 
       <hr className="rule" style={{ marginTop: 32 }} />
@@ -314,26 +319,70 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
   );
 }
 
-function ProviderList({ title, items }: { title: string; items: Provider[] }) {
+// Screen only (inside .screen-only): never on the printed open-home sheet.
+function NextSteps({ providers, hazard, agentName, agencyName }: { providers: PublicProvider[]; hazard: boolean; agentName: string; agencyName: string | null }) {
+  return (
+    <details className="fold section-fold next-steps" open>
+      <summary>
+        <h2 className="section-title">Next steps for buyers</h2>
+      </summary>
+      <p className="small muted" style={{ marginTop: 4 }}>
+        Before you make an offer, get your own building inspection and talk to a property lawyer or conveyancer.
+        {hazard ? " The agent has disclosed something about this property above, so an inspection matters even more." : ""}
+      </p>
+      <p className="small next-steps-choice">You can choose any building inspector or lawyer you like.</p>
+      {providers.length > 0 && (
+        <>
+          <p className="small muted">
+            Suggested by {agentName}, the listing agent. Not endorsed by the vendor.
+          </p>
+          {PROVIDER_KINDS.map((k) => (
+            <ProviderList
+              key={k.value}
+              title={k.plural}
+              items={providers.filter((p) => p.kind === k.value)}
+              agentName={agentName}
+              agencyName={agencyName}
+            />
+          ))}
+        </>
+      )}
+    </details>
+  );
+}
+
+function ProviderList({ title, items, agentName, agencyName }: { title: string; items: PublicProvider[]; agentName: string; agencyName: string | null }) {
   if (items.length === 0) return null;
   return (
     <div style={{ marginTop: 16 }}>
       <h3 className="provider-group">{title}</h3>
-      {items.map((p) => (
-        <div className="fact provider" key={p.name}>
-          <span className="flabel">
-            <strong className="provider-name">{p.name}</strong>
-            <span className="small muted">{p.blurb} · {p.area}</span>
-            {p.partner && <span className="small muted">Know My Home is paid a referral fee if you use them.</span>}
-          </span>
-          <span className="fvalue">
-            <a className="btn btn-secondary provider-btn" href={p.website} target="_blank" rel="noopener noreferrer">
-              Website
-            </a>
-            {p.sample && <span className="tag"><i />Sample</span>}
-          </span>
-        </div>
-      ))}
+      {items.map((p, i) => {
+        const tel = telHref(p.phone);
+        const web = safeWebsite(p.website);
+        const disclosure = benefitDisclosure(p, agentName, agencyName);
+        return (
+          <div className="fact provider" key={`${p.name}-${i}`}>
+            <span className="flabel">
+              <strong className="provider-name">{p.name}</strong>
+              {p.details && <span className="small muted">{p.details}</span>}
+              {tel && <span className="small muted">{p.phone}</span>}
+              {disclosure && <span className="small provider-disclosure">{disclosure}</span>}
+            </span>
+            <span className="fvalue provider-actions">
+              {tel && (
+                <a className="btn btn-secondary provider-btn" href={tel} aria-label={`Call ${p.name}`}>
+                  Call
+                </a>
+              )}
+              {web && (
+                <a className="btn btn-secondary provider-btn" href={web} target="_blank" rel="noopener noreferrer" aria-label={`${p.name} website (opens in a new tab)`}>
+                  Website
+                </a>
+              )}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
