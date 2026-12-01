@@ -1,0 +1,97 @@
+# CI for Know My Home (CHR-34): type check, lint, build and dependency audit
+# for web/ and app/, plus a check that the shared/ copies are in sync.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shared-sync:
+    name: shared/ copies in sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check app/src/shared and web/lib/shared match shared/
+        run: |
+          npm run sync-shared
+          if [ -n "$(git status --porcelain -- app/src/shared web/lib/shared)" ]; then
+            git --no-pager diff --stat -- app/src/shared web/lib/shared
+            git status --short -- app/src/shared web/lib/shared
+            echo "::error title=shared/ out of sync::The copies of shared/ in app/src/shared and web/lib/shared don't match. Run 'npm run sync-shared' at the repo root and commit the result."
+            exit 1
+          fi
+          echo "shared/ copies are in sync."
+
+  web:
+    name: web (type check, lint, build, audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      # Dummy public values so the build can run. Never put real keys here.
+      NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: mock-anon-key
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        # next typegen writes the global PageProps/LayoutProps route types tsc needs.
+        run: |
+          npx next typegen
+          npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Audit dependencies (high and critical)
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
+
+  app:
+    name: app (type check, web build, audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    env:
+      # Dummy public values so the export can run. Never put real keys here.
+      EXPO_PUBLIC_SUPABASE_URL: http://localhost:54321
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: mock-anon-key
+      EXPO_PUBLIC_WEB_URL: http://localhost:3000
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Build (Expo web export)
+        run: npx expo export --platform web
+      - name: Audit dependencies (high and critical)
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
