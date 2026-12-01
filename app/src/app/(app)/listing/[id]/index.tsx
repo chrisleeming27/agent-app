@@ -6,6 +6,7 @@ import { useCallback, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { goHome, Screen, TopBar } from "@/components/Screen";
+import { SettlementSection } from "@/components/Settlement";
 import { Body, Button, Heading, TextLink } from "@/components/ui";
 import {
   type FactSheetVersion,
@@ -18,6 +19,7 @@ import {
   shareText,
 } from "@/lib/listings";
 import { formatNz } from "@/lib/phone";
+import { formatNzDate, type Settlement } from "@/lib/settlement";
 import { supabase } from "@/lib/supabase";
 import { color, font, space } from "@/theme/tokens";
 
@@ -35,9 +37,12 @@ export default function ListingDetail() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [versions, setVersions] = useState<FactSheetVersion[]>([]);
+  // Settlement and retention (CHR-40). Null if the columns aren't there yet
+  // (migration not applied): the section is then hidden.
+  const [settlement, setSettlement] = useState<Settlement | null>(null);
 
   const load = useCallback(async () => {
-    const [{ data: l }, { data: links }, { count }, { data: vs }] = await Promise.all([
+    const [{ data: l }, { data: links }, { count }, { data: vs }, { data: st }] = await Promise.all([
       supabase.from("listings").select(LISTING_COLUMNS).eq("id", id).single(),
       supabase
         .from("vendor_links")
@@ -55,11 +60,13 @@ export default function ListingDetail() {
         .select("version, signed_off_at, backfilled")
         .eq("listing_id", id)
         .order("version", { ascending: false }),
+      supabase.from("listings").select("settled_on, personal_data_deleted_at").eq("id", id).single(),
     ]);
     setListing(l as Listing);
     setLink(links?.[0] ? questionnaireUrl(links[0].token) : null);
     setAnswered(count ?? 0);
     setVersions((vs ?? []) as FactSheetVersion[]);
+    setSettlement(st ? (st as Settlement) : null);
   }, [id]);
 
   useFocusEffect(
@@ -146,6 +153,9 @@ export default function ListingDetail() {
   const published = listing.status === "published";
   const submitted = !!listing.vendor_confirmed_at;
   const update = published && listing.has_pending_review;
+  // After the retention job: no contact details, uploads or vendor links left.
+  const dataDeleted = !!settlement?.personal_data_deleted_at;
+  const canSend = !published && !dataDeleted;
 
   return (
     <View style={{ flex: 1 }}>
@@ -153,13 +163,18 @@ export default function ListingDetail() {
       <Screen>
         <Heading style={{ marginBottom: space[1] }}>{listing.address_line}</Heading>
         <Body style={{ fontSize: 14 }}>{[listing.suburb, listing.city].filter(Boolean).join(", ")}</Body>
-        <Text style={styles.status}>{statusLabel(listing)}</Text>
+        <Text style={styles.status}>
+          {statusLabel(listing)}
+          {settlement?.personal_data_deleted_at ? ` · Personal data deleted on ${formatNzDate(settlement.personal_data_deleted_at)}` : ""}
+        </Text>
 
         {/* Step 1 */}
         <View style={styles.step}>
           <Text style={styles.stepTitle}>1. Vendor questionnaire</Text>
           <Body style={styles.stepBody}>
-            {submitted
+            {dataDeleted
+              ? "The vendor's name, mobile number and uploads have been deleted. Their answers stay on the signed-off fact sheet."
+              : submitted
               ? `${listing.vendor_name ?? "The vendor"} sent their answers and confirmed them as true.`
               : answered > 0
                 ? `${answered} answers saved so far. The vendor hasn't sent them yet.`
@@ -168,7 +183,7 @@ export default function ListingDetail() {
                   : `Send ${listing.vendor_name ?? "the vendor"} a link to answer on their phone. It expires in 14 days.`}
             {listing.vendor_phone ? ` Vendor's mobile: ${formatNz(listing.vendor_phone)}.` : ""}
           </Body>
-          {!published && (
+          {canSend && (
             <Button
               label={link ? "Send the link again" : "Send to vendor"}
               variant={submitted ? "secondary" : "primary"}
@@ -176,12 +191,12 @@ export default function ListingDetail() {
               busy={busy}
             />
           )}
-          {link && !published ? (
+          {link && canSend ? (
             <Text selectable style={styles.link}>
               {link}
             </Text>
           ) : null}
-          {link && !published && !confirmCancel ? (
+          {link && canSend && !confirmCancel ? (
             <Button
               label="Cancel link"
               variant="secondary"
@@ -191,7 +206,7 @@ export default function ListingDetail() {
               }}
             />
           ) : null}
-          {link && !published && confirmCancel ? (
+          {link && canSend && confirmCancel ? (
             <View style={styles.confirm} accessibilityLiveRegion="polite">
               <Body style={styles.confirmText}>
                 {"Cancel this link? The vendor won't be able to open it. Their answers are kept."}
@@ -279,6 +294,8 @@ export default function ListingDetail() {
             </View>
           ) : null}
         </View>
+
+        {settlement ? <SettlementSection listingId={listing.id} settlement={settlement} onChanged={setSettlement} /> : null}
 
         {note ? <Body style={{ color: c.ink, fontFamily: font.sansMedium, marginTop: space[4] }}>{note}</Body> : null}
         <View style={{ alignItems: "center", marginTop: space[6] }}>
