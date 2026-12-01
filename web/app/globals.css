@@ -189,3 +189,11 @@ h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 .provider .flabel { display: flex; flex-direction: column; gap: 2px; }
 .provider-name { color: var(--ink, #1c2420); font-weight: 600; }
 .provider-btn { padding: 8px 14px; min-height: 44px; display: inline-flex; align-items: center; width: auto; }
+/* Name and details take the row; Call / Website sit beside them, or wrap
+   underneath on a narrow phone. */
+.fact.provider { flex-wrap: wrap; align-items: flex-start; }
+.provider .flabel { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.provider-actions.fvalue { flex-direction: row; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Referral benefit disclosure: ink, not brass or clay (those mean verified / hazard). */
+.provider-disclosure { color: var(--ink); font-weight: 500; }
+.next-steps-choice { margin-top: 8px; color: var(--ink); font-weight: 500; }

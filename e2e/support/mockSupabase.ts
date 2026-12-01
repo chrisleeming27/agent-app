@@ -101,6 +101,14 @@ export async function mockSupabase(context: BrowserContext, db: MockDb, opts: { 
       const r = vendorOpen(db, JSON.parse(req.postData() ?? "{}").p_token);
       return json(r.status, r.body);
     }
+    if (path === "/rest/v1/rpc/agent_set_buyer_providers") {
+      // CHR-54: the per-listing "Next steps for buyers" switch.
+      const b = JSON.parse(req.postData() ?? "{}");
+      const l = db.listings?.find((r) => r.id === b.p_listing_id);
+      if (!l) return json(400, { code: "P0001", message: "not_your_listing" });
+      l.show_buyer_providers = !!b.p_show;
+      return json(200, l.show_buyer_providers);
+    }
     if (path.startsWith("/rest/v1/rpc/")) return json(200, null);
 
     const table = path.replace("/rest/v1/", "");
@@ -132,6 +140,11 @@ export async function mockSupabase(context: BrowserContext, db: MockDb, opts: { 
       }
       rows.push(row);
       return json(201, single ? row : [row]);
+    }
+    if (method === "DELETE") {
+      const hit = new Set(applyFilters(rows, url.searchParams));
+      db[table] = rows.filter((r) => !hit.has(r));
+      return route.fulfill({ status: 204, headers: cors });
     }
     return json(200, []);
   });

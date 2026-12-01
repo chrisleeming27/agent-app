@@ -10,6 +10,7 @@ import { LogoMark } from "@/components/Logo";
 import { Body, Button, Heading, TextLink } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { fetchBranding } from "@/lib/branding";
+import { fetchProviders } from "@/lib/providers";
 import { LISTING_COLUMNS, type Listing, statusLabel } from "@/lib/listings";
 import { supabase } from "@/lib/supabase";
 import { color, font, space } from "@/theme/tokens";
@@ -25,8 +26,12 @@ export default function Listings() {
   // Only offer Branding once the database supports it (CHR-32 migration).
   const [brandingAvailable, setBrandingAvailable] = useState(false);
 
+  // Same for recommended providers (CHR-54 migration).
+  const [providersAvailable, setProvidersAvailable] = useState(false);
+
   useEffect(() => {
     fetchBranding().then((r) => setBrandingAvailable(r.status === "ok"));
+    fetchProviders().then((r) => setProvidersAvailable(r.status !== "unavailable"));
   }, []);
 
   const load = useCallback(async () => {
@@ -100,6 +105,7 @@ export default function Listings() {
         <Button label="New listing" onPress={() => router.push("/new")} />
         <View style={{ alignItems: "center", marginTop: space[6], gap: space[5] }}>
           {brandingAvailable ? <TextLink label="Fact sheet branding" onPress={() => router.push("/branding")} /> : null}
+          {providersAvailable ? <TextLink label="Recommended inspectors and lawyers" onPress={() => router.push("/providers")} /> : null}
           <TextLink label="Sign out" onPress={signOut} />
         </View>
       </ScrollView>
