@@ -53,6 +53,17 @@ function vendorOpen(db: MockDb, token: string) {
   return { status: 200, body: { ...listing, agent_name: "Test Agent", agency_name: null, answers } };
 }
 
+// CHR-40: same checks as public.agent_mark_settled.
+function markSettled(db: MockDb, p: { p_listing_id: string; p_settled_on: string | null }) {
+  const listing = db.listings.find((l) => l.id === p.p_listing_id);
+  if (!listing) return { status: 400, body: { code: "P0001", message: "not_your_listing" } };
+  if (listing.personal_data_deleted_at) return { status: 400, body: { code: "P0001", message: "personal_data_already_deleted" } };
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
+  if (p.p_settled_on && p.p_settled_on > today) return { status: 400, body: { code: "P0001", message: "settlement_date_in_future" } };
+  listing.settled_on = p.p_settled_on;
+  return { status: 200, body: listing };
+}
+
 function fakeSession() {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
   const exp = 4102444800; // 2100-01-01
@@ -99,6 +110,10 @@ export async function mockSupabase(context: BrowserContext, db: MockDb, opts: { 
     if (path.startsWith("/auth/v1/")) return json(200, {});
     if (path === "/rest/v1/rpc/vendor_open") {
       const r = vendorOpen(db, JSON.parse(req.postData() ?? "{}").p_token);
+      return json(r.status, r.body);
+    }
+    if (path === "/rest/v1/rpc/agent_mark_settled") {
+      const r = markSettled(db, JSON.parse(req.postData() ?? "{}"));
       return json(r.status, r.body);
     }
     if (path.startsWith("/rest/v1/rpc/")) return json(200, null);
