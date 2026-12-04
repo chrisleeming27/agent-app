@@ -152,7 +152,7 @@ export default async function FactSheet({ params }: PageProps<"/f/[token]">) {
       </div>
 
       {sheet.hazard_note && (
-        <div className="hazard" role="note">
+        <div className={`hazard${sheet.hazard_note.length > 400 ? " hazard-long" : ""}`} role="note">
           <div>
             <strong>Disclosed by the agent</strong>
             <p style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>{sheet.hazard_note}</p>

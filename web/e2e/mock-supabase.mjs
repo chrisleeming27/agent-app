@@ -21,6 +21,33 @@ const listing = {
 };
 const agent = { id: "22222222-2222-2222-2222-222222222222", display_name: "Test Agent", license_number: "10012345", agency_name: "Example Realty", phone: "+64210000001" };
 
+// /f/long: worst case for the one-page print (CHR-53). A ~600-character
+// disclosure, a long address and agency name, and LINZ rows in the summary.
+const longSheet = {
+  address_line: "Flat 12B, The Wellesley Apartments, 1234 Upper Saint Mary of the Angels Esplanade Road",
+  suburb: "Mount Victoria Heights", city: "Wellington",
+  has_pending_review: true,
+  agent_name: "Alexandra Montgomery-Fitzwilliam", agency_name: "Harbourside Premium Residential Property Partners Limited",
+  hazard_note: "The house has monolithic plaster cladding over untreated timber framing and was built in 1998, a period when many homes of this type had weathertightness problems. The vendor reports a leak by the deck door in 2019 that was resealed by a builder, but no moisture testing has been done since. A council LIM shows an open building consent for a 2004 deck extension with no code compliance certificate. Part of the section is in a mapped landslide hazard zone. A building report with invasive moisture testing and a geotechnical assessment are strongly recommended before you make an offer.",
+  linz: {
+    fetched_at: now,
+    data: {
+      address: { full_address: "1234 Upper Saint Mary of the Angels Esplanade Road" },
+      location: null,
+      titles: [{ title_no: "WN12A/345", type: "Freehold", estate_description: "Fee Simple, 1/1, Lot 2 Deposited Plan 12345", issue_date: "1998-03-01", shared_extent: false }],
+      estates: [{ title_no: "WN12A/345", type: "Fee Simple", share: "1/1", legal_description: "Lot 2 Deposited Plan 12345", area_m2: 612 }],
+      parcels: [{ appellation: "Lot 2 DP 12345", area_m2: 612 }],
+      building: { footprint_m2: 184, source: "LINZ NZ Building Outlines" },
+      valuation: null,
+      retrieved_at: now,
+    },
+  },
+  facts: [
+    ...facts,
+    { field_key: "heating", value: "Heat pump in the living room, wood burner, and electric panel heaters in the bedrooms", not_sure: false, source: "vendor", confirmed_by_agent: true },
+  ],
+};
+
 const rpc = {
   vendor_open: () => ({ ...listing, status: "sent_to_vendor", agent_name: agent.display_name, agency_name: agent.agency_name, answers: [] }),
   vendor_save: () => null,
@@ -30,6 +57,7 @@ const rpc = {
     ...listing, linz_title_ref: "WN12A/345", last_confirmed_at: now,
     hazard_note: b.p_qr_token === "hazard" ? "The house has monolithic plaster cladding and was built in 1998, a period when some homes of this type had weathertightness problems. A building report is strongly recommended." : null,
     agent_name: agent.display_name, agent_licence: agent.license_number, agency_name: agent.agency_name, facts,
+    ...(b.p_qr_token === "long" ? longSheet : {}),
   }),
   // /f/branded (wide logo) and /f/branded-square (square logo) show agency branding (CHR-32).
   public_fact_sheet_branding: (b) => b.p_qr_token?.startsWith("branded")

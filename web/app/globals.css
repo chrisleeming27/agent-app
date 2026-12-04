@@ -181,7 +181,52 @@ h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
   .print-only { display: block; }
   span.print-only { display: inline; }
   .screen-only { display: none !important; }
-  .qr svg { width: 150px; height: 150px; }
+}
+
+/* CHR-53: the printed open-home sheet is always exactly one A4 page. The page
+   is a fixed-height column: the head (address, sign-off) and the foot (QR,
+   disclaimer, credit) never shrink; the key facts take whatever height is
+   left and clip rather than spill, so a long disclosure or address shrinks
+   the facts list instead of pushing anything onto a second page. 255mm leaves
+   ~10mm of slack inside the 265mm the 16mm @page margins allow, for browsers
+   (Safari) that add their own margins. Screen styles are untouched. */
+@media print {
+  html, body { height: auto !important; min-height: 0 !important; }
+  body { font-size: 10.5pt; line-height: 1.4; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  nextjs-portal, [data-nextjs-toast], #__next-build-watcher { display: none !important; }
+  main.page { display: flex; flex-direction: column; height: 255mm; overflow: hidden; margin: 0; }
+  main.page > * { flex: none; }
+  main.page > .screen-only, main.page > .no-print { display: none !important; }
+
+  .sheet-head { padding: 0 0 4mm; }
+  .sheet-head.stack > * + * { margin-top: 2mm; }
+  .sheet-head h1 { font-size: 20pt; line-height: 1.15; overflow-wrap: anywhere; }
+  .sheet-head .small { font-size: 9pt; line-height: 1.35; }
+  .sheet-head .notice { padding: 2mm 3mm; font-size: 8.5pt; line-height: 1.35; }
+
+  /* A disclosure only gives way in an extreme case (well past 1,000 characters);
+     a long one (CHR-53: 600 characters) gets smaller type instead. */
+  main.page > .hazard { flex: 0 1 auto; min-height: 0; overflow: hidden; padding: 2.5mm 3mm; font-size: 9.5pt; line-height: 1.4; }
+  main.page > .hazard.hazard-long { font-size: 8.5pt; line-height: 1.35; }
+  .hazard p { margin-top: 1mm !important; }
+
+  /* Column-wrap: a row that doesn't fit moves to a second, clipped column, so
+     rows drop out whole instead of printing cut in half. */
+  main.page > .print-summary { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; }
+  .print-summary > * { width: 100%; flex: none; }
+  .print-summary .section-title { margin: 5mm 0 1mm; font-size: 14pt; }
+  .print-summary .fact { padding: 1.8mm 0; align-items: center; gap: 4mm; }
+  .print-summary .fact .flabel { font-size: 9.5pt; line-height: 1.3; flex: 0 0 32%; }
+  .print-summary .fact .fvalue { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 1mm 2.5mm; }
+  .print-summary .fact .fvalue strong { font-size: 10pt; line-height: 1.3; }
+  .print-summary .tag { font-size: 8pt; line-height: 1.2; padding: 0.4mm 2mm; }
+
+  main.page > .rule { margin-top: 3mm !important; }
+  .qr { padding: 4mm 0; gap: 6mm; }
+  .qr svg { width: 45mm; height: 45mm; }
+  .qr p { font-size: 10pt; line-height: 1.4; }
+  .disclaimer { font-size: 8pt; line-height: 1.35; }
+  main.page > .credit { margin-top: 3mm !important; font-size: 8.5pt; }
 }
 
 /* Next steps for buyers (CHR-54) */
